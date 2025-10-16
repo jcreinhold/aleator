@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use aleator_math::CovarianceMatrix;
+use aleator_linalg::CovarianceMatrix;
 use fastrand::Rng;
 use std::f64::consts::PI;
 

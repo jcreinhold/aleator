@@ -15,9 +15,9 @@ use std::time::Instant;
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::values::TrackedValue;
-use aleator_math::ParameterVector;
+use aleator_core::{ContextError, Program};
+use aleator_linalg::ParameterVector;
 use aleator_mcmc::{InitMethod, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator_model::{ContextError, Program};
 use aleator_nuts::{InitializationStrategy, NUTSAutodiffAdapter, NutsConfig, NutsSampler};
 
 use aleator_diagnostics::ChainDiagnostics;

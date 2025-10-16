@@ -5,15 +5,10 @@
 //! - State-space models with sequential dependencies
 //! - Uncertainty propagation and time-varying dynamics
 
-#![allow(clippy::arithmetic_side_effects)]
-#![allow(clippy::expect_used)]
-#![allow(clippy::indexing_slicing)]
-#![allow(clippy::panic)]
-#![allow(clippy::trivially_copy_pass_by_ref)]
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::trivially_copy_pass_by_ref)]
 
-use aleator_distributions::{bernoulli, beta, normal};
-use aleator_model::{Context, ContextError};
+use aleator_core::distributions::{bernoulli, beta, normal};
+use aleator_core::{Context, ContextError, auto};
 use aleator_smc::{SMC, SMCConfig, SMCContext};
 
 // ==============================================================================
@@ -31,22 +26,14 @@ fn test_smc_coin_flip_posterior() {
     fn coin_model(
         ctx: &mut SMCContext,
         observation: &f64,
-        prev_state: Option<&f64>,
-        t: usize,
+        _prev_state: Option<&f64>,
+        _t: usize,
     ) -> Result<f64, ContextError> {
-        // For static parameter estimation in SMC, we need to maintain the parameter
-        // across time steps, not resample it each time
-        let bias = if t == 0 {
-            // Prior on coin bias - only sample at t=0
-            ctx.sample(&beta(1.0, 1.0))?
-        } else {
-            // Keep the same bias value across time steps
-            // This is a static parameter, not a dynamic state
-            *prev_state.unwrap()
-        };
+        // Prior on coin bias
+        let bias = ctx.sample(auto(), &beta(1.0, 1.0))?;
 
         // Observe coin flip
-        ctx.observe(&bernoulli(bias), *observation)?;
+        ctx.observe(auto(), &bernoulli(bias), *observation)?;
 
         Ok(bias)
     }
@@ -71,17 +58,9 @@ fn test_smc_coin_flip_posterior() {
     let estimated_mean = result.mean();
     let mean_error = (estimated_mean - true_posterior_mean).abs();
 
-    // Debug: check particle values
-    let values: Vec<f64> = result.particles.iter().map(|p| p.value).collect();
-    let mut sorted = values;
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-
     println!("True posterior mean: {true_posterior_mean:.6}");
     println!("Estimated mean: {estimated_mean:.6}");
     println!("Error: {mean_error:.6}");
-    println!("Min particle: {:.6}, Max: {:.6}", sorted[0], sorted[sorted.len() - 1]);
-    println!("Median particle: {:.6}", sorted[sorted.len() / 2]);
-    println!("Log marginal likelihood: {}", result.log_marginal_likelihood);
 
     // Should be within 2% with 5000 particles
     assert!(mean_error < 0.02, "Mean estimate error too large: {mean_error}");
@@ -119,10 +98,10 @@ fn test_smc_linear_gaussian() {
         _t: usize,
     ) -> Result<f64, ContextError> {
         // Prior on state
-        let state = ctx.sample(&normal(0.0, 1.0))?;
+        let state = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Observe with noise
-        ctx.observe(&normal(state, 0.1), *observation)?;
+        ctx.observe(auto(), &normal(state, 0.1), *observation)?;
 
         Ok(state)
     }
@@ -173,8 +152,8 @@ fn test_smc_marginal_likelihood() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&normal(x, 1.0), *observation)?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        ctx.observe(auto(), &normal(x, 1.0), *observation)?;
         Ok(x)
     }
 
@@ -227,10 +206,10 @@ fn test_smc_ess_and_resampling() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Use small observation noise so particles have very different weights
-        ctx.observe(&normal(x, 0.01), *observation)?;
+        ctx.observe(auto(), &normal(x, 0.01), *observation)?;
 
         Ok(x)
     }
@@ -269,18 +248,11 @@ fn test_smc_particle_diversity() {
     fn model(
         ctx: &mut SMCContext,
         _observation: &f64,
-        prev_state: Option<&f64>,
-        t: usize,
+        _prev_state: Option<&f64>,
+        _t: usize,
     ) -> Result<f64, ContextError> {
-        // Proper state-space model: random walk
-        if t == 0 {
-            // Initial state from prior
-            ctx.sample(&normal(0.0, 1.0))
-        } else {
-            // Evolve state with noise
-            let prev = prev_state.unwrap();
-            ctx.sample(&normal(*prev, 0.5))
-        }
+        // Just return a sample from prior - no observation update
+        ctx.sample(auto(), &normal(0.0, 1.0))
     }
 
     let observations = vec![0.0; 5]; // Multiple time steps
@@ -311,18 +283,17 @@ fn test_smc_particle_diversity() {
 fn test_smc_independent_observations() {
     // Model: x ~ N(mu, 1), y ~ N(x, 0.1)
     // This is like estimating a mean from noisy observations
-    fn model(ctx: &mut SMCContext, observation: &f64, prev_state: Option<&f64>, t: usize) -> Result<f64, ContextError> {
-        // For static parameter estimation, maintain the same parameter
-        let mean = if t == 0 {
-            // Prior on mean - only sample at t=0
-            ctx.sample(&normal(0.0, 2.0))?
-        } else {
-            // Keep the same mean across observations
-            *prev_state.unwrap()
-        };
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
+        // Prior on mean (same parameter estimated at each time step)
+        let mean = ctx.sample(auto(), &normal(0.0, 2.0))?;
 
         // Each observation is independent given the mean
-        ctx.observe(&normal(mean, 0.5), *observation)?;
+        ctx.observe(auto(), &normal(mean, 0.5), *observation)?;
 
         Ok(mean)
     }
@@ -360,10 +331,10 @@ fn test_smc_weight_normalization() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Very narrow observation model to create weight imbalance
-        ctx.observe(&normal(x, 0.01), *observation)?;
+        ctx.observe(auto(), &normal(x, 0.01), *observation)?;
 
         Ok(x)
     }
@@ -411,11 +382,11 @@ fn test_smc_random_walk() {
     ) -> Result<f64, ContextError> {
         // Simplified model: sample state from prior (not truly sequential)
         // In a proper SMC implementation, we'd access the particle's previous state
-        let state = ctx.sample(&normal(0.0, 1.0))?;
+        let state = ctx.sample("state", &normal(0.0, 1.0))?;
 
         // Observe current state with measurement noise
         let measurement_noise = 0.5;
-        ctx.observe(&normal(state, measurement_noise), *observation)?;
+        ctx.observe("obs", &normal(state, measurement_noise), *observation)?;
 
         Ok(state)
     }
@@ -462,12 +433,12 @@ fn test_smc_tracking_with_velocity() {
         // Simplified model: sample independent position and velocity from priors
         // In a proper SMC implementation, we'd access the particle's previous state
         let state = State {
-            position: ctx.sample(&normal(0.0, 1.0))?,
-            velocity: ctx.sample(&normal(0.0, 0.1))?,
+            position: ctx.sample("position", &normal(0.0, 1.0))?,
+            velocity: ctx.sample("velocity", &normal(0.0, 0.1))?,
         };
 
         // Observe position only (velocity is hidden)
-        ctx.observe(&normal(state.position, 0.1), *observation)?;
+        ctx.observe("obs", &normal(state.position, 0.1), *observation)?;
 
         Ok(state)
     }
@@ -499,18 +470,18 @@ fn test_smc_time_varying_model() {
     ) -> Result<f64, ContextError> {
         // Model where the dynamics change over time
         let state = if t == 0 {
-            ctx.sample(&normal(0.0, 1.0))?
+            ctx.sample(auto(), &normal(0.0, 1.0))?
         } else {
-            let prev_state = ctx.sample(&normal(0.0, 1.0))?;
+            let prev_state = ctx.sample(("x", t - 1), &normal(0.0, 1.0))?;
 
             // Drift that increases with time
             let drift = 0.1 * (t as f64);
-            ctx.sample(&normal(prev_state + drift, 0.1))?
+            ctx.sample(("x", t), &normal(prev_state + drift, 0.1))?
         };
 
         // Observation noise that decreases over time (sensors warming up)
         let obs_noise = 1.0 / 0.1f64.mul_add(t as f64, 1.0);
-        ctx.observe(&normal(state, obs_noise), *observation)?;
+        ctx.observe(("y", t), &normal(state, obs_noise), *observation)?;
 
         Ok(state)
     }
@@ -548,17 +519,17 @@ fn test_smc_uncertainty_propagation() {
     ) -> Result<f64, ContextError> {
         let state = if t == 0 {
             // Start with low uncertainty
-            ctx.sample(&normal(0.0, 0.1))?
+            ctx.sample(auto(), &normal(0.0, 0.1))?
         } else {
-            let prev_state = ctx.sample(&normal(0.0, 0.1))?;
+            let prev_state = ctx.sample(("x", t - 1), &normal(0.0, 0.1))?;
             // Uncertainty grows over time without observations
             let process_noise = 0.5;
-            ctx.sample(&normal(prev_state, process_noise))?
+            ctx.sample(("x", t), &normal(prev_state, process_noise))?
         };
 
         // Only observe every 3rd time step
         if t % 3 == 0 {
-            ctx.observe(&normal(state, 0.1), *observation)?;
+            ctx.observe(("y", t), &normal(state, 0.1), *observation)?;
         }
 
         Ok(state)

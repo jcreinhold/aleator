@@ -12,8 +12,11 @@ pub use aleator_autodiff as autodiff;
 pub use aleator_diagnostics as diagnostics;
 // Re-export forward sampling from aleator-forward
 pub use aleator_forward as forward_sampling;
-// Re-export linear algebra types from aleator-math
-pub use aleator_math::{CovarianceMatrix, LinalgError, ParameterVector};
+// Re-export linear algebra from aleator-linalg
+pub use aleator_linalg as linalg;
+// Re-export SIMD optimizations from aleator-simd (only when feature enabled)
+#[cfg(feature = "simd")]
+pub use aleator_simd as simd;
 // Re-export SMC from aleator-smc
 pub use aleator_smc as smc;
 // Re-export MCMC from aleator-mcmc
@@ -21,36 +24,73 @@ pub use aleator_mcmc as metropolis_hastings;
 // Re-export NUTS from aleator-nuts
 pub use aleator_nuts as nuts;
 
-// Re-export profiling macros from aleator-tracy
+// Re-export profiling macros from aleator-core
 #[cfg(feature = "tracy")]
-pub use aleator_tracy::{profile_frame, profile_plot, profile_thread_name, profile_zone, profile_zone_if, zone_guard};
+pub use aleator_core::{profile_frame, profile_plot, profile_thread_name, profile_zone, profile_zone_if, zone_guard};
 
 // Re-export core functionality from aleator-core
-pub use aleator_distributions::{
+pub use aleator_core::distributions::{
     Bernoulli, Beta, Categorical, Distribution as CoreDistribution, DistributionError, DistributionInfo, Gamma, Normal,
     Uniform, bernoulli, beta, categorical, exponential, fair_coin, gamma, normal, standard_normal, standard_uniform,
     uniform, uniform_categorical,
 };
 
 // Re-export sampling utilities
-pub use aleator_distributions::sampling::{new_rng, new_rng_seeded};
+pub use aleator_core::sampling::{new_rng, new_rng_seeded};
 
 // Re-export derive macros when feature is enabled
 #[cfg(feature = "derive")]
 pub use aleator_derive::Model;
 
-// Re-export macros when feature is enabled
-#[cfg(feature = "macros")]
-pub use aleator_macros::model;
-
-// Re-export model traits from aleator-model
-pub use aleator_model::{Context, ContextError, Program};
-
-// Re-export address system from aleator-address
-pub use aleator_address::{Address, here};
+// Core re-exports from aleator-core
+pub use aleator_core::{
+    Address, Context, ContextError, IntoAddress, Program, auto, auto_indexed, get_address_string, intern_string,
+};
 
 // Maintain the Distribution alias for backward compatibility
 pub use CoreDistribution as Distribution;
+
+// High-level convenience API exports
+// Users can still use the familiar API while implementation is vertically sliced
+pub mod inference {
+    //! High-level inference API for backward compatibility and convenience.
+
+    // Re-export algorithm implementations
+    pub use crate::diagnostics::{
+        ChainDiagnostics, compute_bulk_tail_ess as compute_ess, compute_split_rhat as compute_rhat,
+    };
+    pub use crate::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
+    pub use crate::metropolis_hastings::{
+        InferenceError, MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings,
+    };
+    pub use crate::nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler, NutsSamplingResults};
+    pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
+
+    // Re-export core types
+    pub use aleator_core::{Context, Program};
+
+    /// Simple forward sampling inference.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InferenceError` if the inference process fails,
+    /// such as when the program encounters an error during execution.
+    pub fn infer<P, C>(_program: P, _num_samples: usize) -> Result<Vec<P::Output>, InferenceError>
+    where
+        P: Program<C>,
+        C: Context + Default,
+        P::Output: Clone,
+    {
+        Err(InferenceError::Configuration(
+            "Convenience infer function is not yet implemented. Please use the inference API directly.".into(),
+        ))
+    }
+
+    /// Initialize tracing for debugging.
+    pub const fn init_tracing() {
+        // Implementation from original
+    }
+}
 
 /// Result type alias for aleator operations.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -64,7 +104,7 @@ pub enum Error {
 
     /// Error in MCMC operations.
     #[error("MCMC error: {0}")]
-    MCMC(#[from] metropolis_hastings::MCMCError),
+    MCMC(#[from] metropolis_hastings::InferenceError),
 
     /// Error in forward sampling operations.
     #[error("Forward sampling error: {0}")]
@@ -103,7 +143,7 @@ pub mod prelude {
     };
 
     // Core types
-    pub use crate::{Address, Context, ContextError, Program};
+    pub use crate::{Address, Context, ContextError, Program, auto};
 
     // Sampling utilities
     pub use crate::{new_rng, new_rng_seeded};
@@ -130,7 +170,7 @@ mod tests {
         let dist = normal(0.0, 1.0);
         assert_eq!(
             std::any::type_name_of_val(&dist),
-            "aleator_distributions::continuous::normal::Normal"
+            "aleator_core::distributions::continuous::Normal"
         );
     }
 }

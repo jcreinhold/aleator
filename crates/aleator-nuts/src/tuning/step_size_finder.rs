@@ -6,8 +6,7 @@
 
 use crate::dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, hamiltonian::sample_momentum};
 use crate::error::{NutsError, NutsResult};
-use aleator_math::CovarianceMatrix;
-use aleator_math::ParameterVector;
+use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;
 use tracing::{debug, trace};
 
@@ -224,8 +223,7 @@ mod tests {
     use super::*;
     use crate::dynamics::{LogProbabilityModel, ModelEvaluation};
     use crate::error::NutsResult;
-    use aleator_math::CovarianceMatrix;
-    use aleator_math::ParameterVector;
+    use aleator_linalg::{CovarianceMatrix, ParameterVector};
     use fastrand::Rng;
 
     // Simple test model: f(x) = 0.5 * x^2

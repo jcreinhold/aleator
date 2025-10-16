@@ -1,13 +1,8 @@
 //! Tests for factor functionality in SMC context.
 
-#![allow(clippy::arithmetic_side_effects)]
-#![allow(clippy::expect_used)]
-#![allow(clippy::indexing_slicing)]
-#![allow(clippy::panic)]
-#![allow(clippy::trivially_copy_pass_by_ref)]
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_model::{Context, ContextError};
+use aleator_core::{Context, ContextError, Distribution, auto};
 use aleator_smc::SMCContext;
 use approx::assert_relative_eq;
 
@@ -19,11 +14,11 @@ fn test_factor_affects_observation_likelihood() {
     assert_relative_eq!(ctx.observation_log_likelihood(), 0.0);
 
     // Add a factor - it should affect observation likelihood
-    ctx.factor(-2.5).unwrap();
+    ctx.factor(auto(), -2.5).unwrap();
     assert_relative_eq!(ctx.observation_log_likelihood(), -2.5);
 
     // Add another factor
-    ctx.factor(-1.0).unwrap();
+    ctx.factor(auto(), -1.0).unwrap();
     assert_relative_eq!(ctx.observation_log_likelihood(), -3.5);
 }
 
@@ -32,34 +27,34 @@ fn test_factor_rejects_non_finite() {
     let mut ctx = SMCContext::new();
 
     // NaN should be rejected
-    let result = ctx.factor(f64::NAN);
+    let result = ctx.factor(auto(), f64::NAN);
     assert!(result.is_err());
 
     // Infinity should be rejected
-    let result = ctx.factor(f64::INFINITY);
+    let result = ctx.factor(auto(), f64::INFINITY);
     assert!(result.is_err());
 
     // Negative infinity should be rejected
-    let result = ctx.factor(f64::NEG_INFINITY);
+    let result = ctx.factor(auto(), f64::NEG_INFINITY);
     assert!(result.is_err());
 }
 
 #[test]
 fn test_factor_vs_observation_weight_contribution() {
-    use aleator_distributions::normal;
+    use aleator_core::distributions::normal;
 
     let mut ctx1 = SMCContext::with_seed(0);
     let mut ctx2 = SMCContext::with_seed(1);
 
     // Context 1: Use observe
-    let x1 = ctx1.sample(&normal(0.0, 1.0)).unwrap();
-    ctx1.observe(&normal(x1, 1.0), 0.5).unwrap();
+    let x1 = ctx1.sample(auto(), &normal(0.0, 1.0)).unwrap();
+    ctx1.observe("obs", &normal(x1, 1.0), 0.5).unwrap();
     let weight1 = ctx1.observation_log_likelihood();
 
     // Context 2: Use factor with same log probability
-    let x2 = ctx2.sample(&normal(0.0, 1.0)).unwrap();
+    let x2 = ctx2.sample(auto(), &normal(0.0, 1.0)).unwrap();
     let log_prob = normal(x2, 1.0).log_prob(0.5);
-    ctx2.factor(log_prob).unwrap();
+    ctx2.factor("factor", log_prob).unwrap();
     let weight2 = ctx2.observation_log_likelihood();
 
     // If x1 ≈ x2, then weights should be similar
@@ -69,12 +64,12 @@ fn test_factor_vs_observation_weight_contribution() {
 
 #[test]
 fn test_factor_in_smc_model() {
-    use aleator_distributions::{normal, uniform};
+    use aleator_core::distributions::{normal, uniform};
 
     // A model that uses factor for a custom likelihood
     let model = |ctx: &mut SMCContext| -> Result<f64, ContextError> {
         // Hidden state
-        let x = ctx.sample(&uniform(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &uniform(0.0, 1.0))?;
 
         // Custom likelihood using factor
         // For example, a mixture likelihood that's hard to express as a standard distribution
@@ -90,7 +85,7 @@ fn test_factor_in_smc_model() {
 
         // Weight based on how x mixes the components
         let final_log_lik = log_mixture + (x * (1.0 - x)).ln();
-        ctx.factor(final_log_lik)?;
+        ctx.factor(auto(), final_log_lik)?;
 
         Ok(x)
     };
@@ -117,8 +112,8 @@ fn test_factor_reset_observation_likelihood() {
     let mut ctx = SMCContext::with_seed(3);
 
     // Add factors
-    ctx.factor(-1.0).unwrap();
-    ctx.factor(-2.0).unwrap();
+    ctx.factor(auto(), -1.0).unwrap();
+    ctx.factor(auto(), -2.0).unwrap();
     assert_relative_eq!(ctx.observation_log_likelihood(), -3.0);
 
     // Reset observation likelihood
@@ -126,7 +121,7 @@ fn test_factor_reset_observation_likelihood() {
     assert_relative_eq!(ctx.observation_log_likelihood(), 0.0);
 
     // Can add more factors
-    ctx.factor(-0.5).unwrap();
+    ctx.factor(auto(), -0.5).unwrap();
     assert_relative_eq!(ctx.observation_log_likelihood(), -0.5);
 }
 
@@ -135,7 +130,7 @@ fn test_factor_clear() {
     let mut ctx = SMCContext::with_seed(4);
 
     // Add factors
-    ctx.factor(-1.0).unwrap();
+    ctx.factor(auto(), -1.0).unwrap();
     assert_relative_eq!(ctx.observation_log_likelihood(), -1.0);
 
     // Clear context
@@ -143,19 +138,21 @@ fn test_factor_clear() {
     assert_relative_eq!(ctx.observation_log_likelihood(), 0.0);
 
     // Can add factors after clear
-    ctx.factor(-2.0).unwrap();
+    ctx.factor(auto(), -2.0).unwrap();
     assert_relative_eq!(ctx.observation_log_likelihood(), -2.0);
 }
 
 #[test]
 fn test_factor_mathematical_correctness() {
+    use aleator_core::auto_indexed;
+
     // Test that factor correctly represents P(model) *= exp(factor)
     let mut ctx = SMCContext::with_seed(5);
 
     // Add multiple factors with different addresses
     let factors = [-0.5, -1.0, -0.25];
-    for &f in &factors {
-        ctx.factor(f).unwrap();
+    for (i, &f) in factors.iter().enumerate() {
+        ctx.factor(auto_indexed(i), f).unwrap();
     }
 
     // Total factor contribution should be sum

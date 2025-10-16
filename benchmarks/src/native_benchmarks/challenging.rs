@@ -9,13 +9,12 @@
 //! - **Banana**: Tests navigation of curved, narrow valleys
 //! - **Multimodal**: Tests exploration of disconnected regions
 
-use aleator_address::{auto, auto_indexed};
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::api::values::TrackedValue;
+use aleator_core::Program;
+use aleator_core::{ContextError, auto, auto_indexed};
 use aleator_mcmc::MCMCContext;
-use aleator_model::ContextError;
-use aleator_model::Program;
 use aleator_nuts::NutsConfig;
 
 use super::runner::{MhBenchmarkModel, NutsBenchmarkModel};
@@ -96,7 +95,7 @@ impl MhBenchmarkModel for NealsFunnelModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::normal;
+            use aleator_core::distributions::normal;
 
             // Variance parameter
             let v = ctx.sample(auto(), &normal(0.0, 3.0))?;
@@ -201,7 +200,7 @@ impl MhBenchmarkModel for BananaModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::normal;
+            use aleator_core::distributions::normal;
 
             // First dimension
             let x1 = ctx.sample(auto(), &normal(0.0, model.scale))?;
@@ -337,7 +336,7 @@ impl MhBenchmarkModel for MultimodalModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::normal;
+            use aleator_core::distributions::normal;
 
             // Parameters
             let x = ctx.sample(auto(), &normal(0.0, 15.0))?;

@@ -15,8 +15,6 @@
 //! memory, enabling vectorized operations and better cache performance.
 
 use super::storage::SMCTrace;
-use aleator_address::Address;
-use fxhash::FxHashMap;
 use tracing::trace;
 
 /// Single particle in the SMC ensemble
@@ -25,7 +23,6 @@ use tracing::trace;
 /// - An execution trace storing all sampled parameter values
 /// - A log weight representing the particle's importance
 /// - A user-defined value (typically the return value from the probabilistic program)
-/// - Optional name-to-address mapping for named parameter access
 #[derive(Debug, Clone)]
 pub struct Particle<T> {
     /// Execution trace storing parameter values
@@ -47,12 +44,6 @@ pub struct Particle<T> {
     /// This is typically the return value from the probabilistic program.
     /// Common uses include current state, accumulated statistics, or predictions.
     pub value: T,
-
-    /// Maps parameter names to addresses for named access
-    ///
-    /// This follows the same pattern as aleator-mcmc for consistency.
-    /// Populated when using named sampling methods.
-    pub name_to_addresses: FxHashMap<String, Vec<Address>>,
 }
 
 /// Efficient storage for particle ensemble using Structure-of-Arrays
@@ -91,11 +82,6 @@ pub struct ParticleSet<T> {
     /// User values (accessed during resampling and final extraction)
     pub(crate) values: Vec<T>,
 
-    /// Name-to-addresses mappings for named parameter access
-    ///
-    /// Following the same pattern as aleator-mcmc for consistency.
-    pub(crate) name_to_addresses_maps: Vec<FxHashMap<String, Vec<Address>>>,
-
     /// Number of active particles
     ///
     /// This may be less than capacity during initialization or after failures.
@@ -120,7 +106,6 @@ impl<T: Clone> ParticleSet<T> {
             traces: Vec::with_capacity(capacity),
             log_weights: Vec::with_capacity(capacity),
             values: Vec::with_capacity(capacity),
-            name_to_addresses_maps: Vec::with_capacity(capacity),
             count: 0,
             capacity,
         }
@@ -136,7 +121,6 @@ impl<T: Clone> ParticleSet<T> {
         self.traces.push(particle.trace);
         self.log_weights.push(particle.log_weight);
         self.values.push(particle.value);
-        self.name_to_addresses_maps.push(particle.name_to_addresses);
         self.count = self.count.saturating_add(1);
 
         trace!("Added particle, count now {}", self.count);
@@ -152,13 +136,11 @@ impl<T: Clone> ParticleSet<T> {
             let trace = self.traces.get(idx)?.clone();
             let log_weight = *self.log_weights.get(idx)?;
             let value = self.values.get(idx)?.clone();
-            let name_to_addresses = self.name_to_addresses_maps.get(idx)?.clone();
 
             Some(Particle {
                 trace,
                 log_weight,
                 value,
-                name_to_addresses,
             })
         } else {
             None
@@ -173,7 +155,6 @@ impl<T: Clone> ParticleSet<T> {
         self.traces.clear();
         self.log_weights.clear();
         self.values.clear();
-        self.name_to_addresses_maps.clear();
         self.count = 0;
     }
 
@@ -224,7 +205,6 @@ mod tests {
             trace: ctx.clone_trace(),
             log_weight,
             value,
-            name_to_addresses: FxHashMap::default(),
         }
     }
 

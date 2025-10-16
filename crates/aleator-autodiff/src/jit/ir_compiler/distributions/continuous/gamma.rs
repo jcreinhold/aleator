@@ -17,7 +17,7 @@ pub struct Gamma;
 impl Gamma {
     /// Compute log probability for Gamma distribution.
     /// Log PDF: (α-1)*log(x) - β*x + α*log(β) - log(Γ(α))
-    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, shape: Value, rate: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, shape: Value, rate: Value) -> Value {
         // (α-1)*log(x) - β*x + α*log(β) - log(Γ(α))
         let one = builder.ins().f64const(1.0);
         let shape_minus_1 = builder.ins().fsub(shape, one);
@@ -42,7 +42,7 @@ impl Gamma {
     /// Compute all partial derivatives for Gamma distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂shape`, ∂`log_pdf/∂rate`)
-    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, shape: Value, rate: Value) -> (Value, Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder, x: Value, shape: Value, rate: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
         let shape_minus_1 = builder.ins().fsub(shape, one);
 
@@ -68,12 +68,12 @@ impl Gamma {
 impl IRDistribution for Gamma {
     type Family = GammaFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Gamma requires [shape, rate]");
         Self::log_pdf(builder, x, params[0], params[1])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 2, "Gamma requires [shape, rate]");
         let (dx, d_shape, d_rate) = Self::partials(builder, x, params[0], params[1]);
         DistributionPartials {
@@ -83,7 +83,7 @@ impl IRDistribution for Gamma {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder<'_>,
+        builder: &mut FunctionBuilder,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

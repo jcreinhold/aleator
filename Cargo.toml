@@ -2,20 +2,17 @@
 members = [
   "benchmarks",
   "crates/aleator",
-  "crates/aleator-address",
   "crates/aleator-autodiff",
+  "crates/aleator-core",
   "crates/aleator-derive",
   "crates/aleator-diagnostics",
-  "crates/aleator-distributions",
   "crates/aleator-forward",
-  "crates/aleator-macros",
-  "crates/aleator-math",
+  "crates/aleator-linalg",
   "crates/aleator-mcmc",
-  "crates/aleator-model",
   "crates/aleator-nuts",
   "crates/aleator-py",
+  "crates/aleator-simd",
   "crates/aleator-smc",
-  "crates/aleator-tracy",
   "profiling",
 ]
 resolver = "2"
@@ -28,22 +25,16 @@ repository = "https://github.com/jcreinhold/aleator"
 version = "0.1.0"
 
 [workspace.lints.rust]
-future-incompatible = "warn"
-let-underscore = "warn"
-nonstandard-style = "warn"
-rust-2018-idioms = "warn"
-rust-2024-compatibility = "deny"
-unsafe-code = "warn"
-unused = { level = "warn", priority = -1 }
+unused_attributes = "warn"
 
 # Comprehensive Clippy configuration for correctness, performance, and style
 [workspace.lints.clippy]
 # === CORRECTNESS & BUG PREVENTION ===
 # These catch actual bugs and correctness issues
-all = { level = "warn", priority = -10 }        # Enable all default clippy lints
-complexity = { level = "warn", priority = -9 }  # Identify overly complex code that's error-prone
-correctness = { level = "warn", priority = -8 } # Catch logic errors and bugs
-suspicious = { level = "warn", priority = -7 }  # Flag suspicious but not necessarily incorrect code
+all = { level = "warn", priority = -1 }         # Enable all default clippy lints
+complexity = { level = "warn", priority = -1 }  # Identify overly complex code that's error-prone
+correctness = { level = "warn", priority = -1 } # Catch logic errors and bugs
+suspicious = { level = "warn", priority = -1 }  # Flag suspicious but not necessarily incorrect code
 
 # === PERFORMANCE OPTIMIZATION ===
 # These catch performance anti-patterns
@@ -51,14 +42,14 @@ clone_on_ref_ptr = "warn"                # Avoid unnecessary cloning of referenc
 inefficient_to_string = "warn"           # Prefer more efficient string conversion methods
 large_stack_arrays = "warn"              # Flag large stack allocations that should be boxed
 manual_memcpy = "warn"                   # Suggest using copy_from_slice instead of manual loops
-perf = { level = "warn", priority = -6 } # General performance lints
+perf = { level = "warn", priority = -1 } # General performance lints
 redundant_clone = "warn"                 # Remove unnecessary clone() calls
 
 # === STYLE & IDIOMATIC RUST ===
 # These enforce Rust best practices and consistent style
-nursery = { level = "warn", priority = -5 }  # Experimental lints that may become default
-pedantic = { level = "warn", priority = -4 } # Enforce pedantic style guidelines (can be strict)
-style = { level = "warn", priority = -3 }    # General style improvements,
+nursery = { level = "warn", priority = -1 }  # Experimental lints that may become default
+pedantic = { level = "warn", priority = -1 } # Enforce pedantic style guidelines (can be strict)
+style = { level = "warn", priority = -1 }    # General style improvements,
 
 # === SAFETY & RELIABILITY ===
 # These prevent common sources of runtime panics and unsafe behavior
@@ -86,11 +77,12 @@ missing_safety_doc = "warn"               # Require safety documentation for uns
 
 # === CARGO & DEPENDENCY MANAGEMENT ===
 cargo = { level = "warn", priority = -1 } # Lints for Cargo.toml and dependency management
-lint_groups_priority = "warn"             # Allow lint group priority warnings
 
 # === ALLOWABLE EXCEPTIONS ===
 # These are often too pedantic for practical development
+cargo_common_metadata = "allow"         # Allow missing cargo metadata for personal projects
 items_after_statements = "allow"        # Allow items after statements in functions
+lint_groups_priority = "allow"          # Allow lint group priority warnings
 missing_const_for_fn = "allow"
 missing_docs_in_private_items = "allow" # Too pedantic for personal projects
 module_name_repetitions = "allow"       # Often unavoidable with good module organization
@@ -121,20 +113,17 @@ needless_collect = "warn" # Avoid unnecessary collect() calls
 
 [workspace.dependencies]
 aleator = { path = "crates/aleator" }
-aleator-address = { path = "crates/aleator-address" }
 aleator-autodiff = { path = "crates/aleator-autodiff" }
+aleator-core = { path = "crates/aleator-core" }
 aleator-derive = { path = "crates/aleator-derive" }
 aleator-diagnostics = { path = "crates/aleator-diagnostics" }
-aleator-distributions = { path = "crates/aleator-distributions" }
 aleator-forward = { path = "crates/aleator-forward" }
-aleator-macros = { path = "crates/aleator-macros" }
-aleator-math = { path = "crates/aleator-math" }
+aleator-linalg = { path = "crates/aleator-linalg" }
 aleator-mcmc = { path = "crates/aleator-mcmc" }
-aleator-model = { path = "crates/aleator-model" }
 aleator-nuts = { path = "crates/aleator-nuts" }
 aleator-py = { path = "crates/aleator-py" }
+aleator-simd = { path = "crates/aleator-simd" }
 aleator-smc = { path = "crates/aleator-smc" }
-aleator-tracy = { path = "crates/aleator-tracy" }
 
 # Core dependencies
 thiserror = "2.0"

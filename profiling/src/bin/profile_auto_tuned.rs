@@ -25,7 +25,7 @@
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{auto, auto_indexed};
-use aleator_distributions::{beta, gamma, normal};
+use aleator_core::distributions::{beta, gamma, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -40,7 +40,7 @@ use std::io::Write;
 /// - Multiple modes (challenging for convergence)
 ///
 /// Such complexity makes manual tuning difficult but is handled automatically.
-fn challenging_mixed_model(ctx: &mut MCMCContext) -> Result<f64, aleator_model::ContextError> {
+fn challenging_mixed_model(ctx: &mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
     // Unconstrained parameter (large scale)
     let global_bias = ctx.sample(auto(), &normal(10.0, 5.0))?;
 

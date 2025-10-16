@@ -3,8 +3,6 @@
 //! Provides vectorized implementations of common mathematical functions
 //! with automatic fallback to scalar implementations on unsupported platforms.
 
-#![allow(unsafe_code)] // Allow unsafe operations in SIMD module
-
 #[cfg(target_arch = "aarch64")]
 mod aarch64;
 #[cfg(target_arch = "x86_64")]

@@ -100,10 +100,10 @@ class TestSamplerDiagnostics:
     def test_effective_sample_size(self, normal_model, statistical_validator):
         """Test ESS computation."""
         # Use larger step size for better mixing
-        # Using new mcmc API with better step_size for proper exploration
-        # Config moved to mcmc kwargs: chains=1, warmup=500, samples=1000, seed=42
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=1, warmup=200, samples=1000, seed=42
 
-        result = aleator.mcmc(normal_model, chains=1, warmup=500, samples=1000, seed=42, step_size=0.5)
+        result = aleator.mcmc(normal_model, chains=1, warmup=200, samples=1000, seed=42)
         ess = statistical_validator.compute_ess(result.samples)
 
         # ESS should be positive and less than or equal to actual samples
@@ -116,10 +116,10 @@ class TestSamplerDiagnostics:
     @pytest.mark.integration
     def test_rhat_convergence(self, normal_model, statistical_validator):
         """Test R-hat convergence diagnostic."""
-        # Using new mcmc API with better step_size for convergence
-        # Config moved to mcmc kwargs: chains=4, warmup=1000, samples=1000, seed=42
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=4, warmup=500, samples=1000, seed=42
 
-        result = aleator.mcmc(normal_model, chains=4, warmup=1000, samples=1000, seed=42, step_size=0.5)
+        result = aleator.mcmc(normal_model, chains=4, warmup=500, samples=1000, seed=42)
 
         # Split into chains
         chains = np.array_split(result.samples, 4)

@@ -5,7 +5,7 @@
 //! functions are no longer needed as `GradientComputer` handles everything internally.
 
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_model::Program;
+use aleator_core::Program;
 
 /// Compatibility function for determining program dimension.
 ///

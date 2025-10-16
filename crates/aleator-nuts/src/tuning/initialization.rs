@@ -8,8 +8,7 @@ use crate::{
     dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel},
     error::{NutsError, NutsResult},
 };
-use aleator_math::CovarianceMatrix;
-use aleator_math::ParameterVector;
+use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;
 use tracing::{debug, trace};
 

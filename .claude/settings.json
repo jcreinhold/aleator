@@ -54,7 +54,7 @@
       "MultiEdit(aleator-derive/**)",
       "MultiEdit(examples/**)",
       "MultiEdit(tests/**)",
-      "WebSearch(rust docs api ai)",
+      "WebSearch(*)",
       "Write(.github/**)",
       "Write(aleator/**)",
       "Write(aleator-core/**)",

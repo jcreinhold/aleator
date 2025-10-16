@@ -7,12 +7,12 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::arithmetic_side_effects)]
 
-use aleator::ParameterVector;
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::TrackedValue;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::{LogProbabilityModel, NUTSAutodiffAdapter};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -47,13 +47,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Warmup and compilation
     println!("Warming up and compiling...");
     let compile_start = Instant::now();
-    drop(adapter.evaluate(&test_params)?);
+    let _ = adapter.evaluate(&test_params)?;
     let compile_time = compile_start.elapsed();
     println!("Compilation took: {:.1}µs", compile_time.as_micros());
 
     // Additional warmup
     for _ in 0..1000 {
-        drop(adapter.evaluate(&test_params));
+        let _ = adapter.evaluate(&test_params);
     }
 
     // Create results directory

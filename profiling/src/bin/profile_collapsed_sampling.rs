@@ -8,7 +8,7 @@
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{auto, auto_indexed};
-use aleator_distributions::{bernoulli, beta, gamma, normal};
+use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_warmup(50)
             .with_samples(100)
             .with_seed(Some(42));
-        drop(mcmc.sample(model, config));
+        let _ = mcmc.sample(model, config);
     }
 
     println!("Starting profiling...");

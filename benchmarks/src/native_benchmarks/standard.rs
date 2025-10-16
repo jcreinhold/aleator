@@ -10,12 +10,11 @@
 //! - **Linear Regression**: Tests continuous regression with unknown variance
 //! - **Hierarchical Linear**: Tests mixed effects and variance components
 
-use aleator_address::{auto, auto_indexed};
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{gamma, normal};
 use aleator_autodiff::api::values::TrackedValue;
+use aleator_core::{ContextError, Program, auto, auto_indexed};
 use aleator_mcmc::MCMCContext;
-use aleator_model::{ContextError, Program};
 use aleator_nuts::NutsConfig;
 
 use super::runner::{MhBenchmarkModel, NutsBenchmarkModel};
@@ -119,7 +118,7 @@ impl MhBenchmarkModel for EightSchoolsModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::normal;
+            use aleator_core::distributions::normal;
 
             let n_schools = model.school_effects.len();
 
@@ -265,7 +264,7 @@ impl MhBenchmarkModel for LogisticRegressionModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::{bernoulli, normal};
+            use aleator_core::distributions::{bernoulli, normal};
 
             // Prior on intercept
             let alpha = ctx.sample(auto(), &normal(0.0, 2.0))?;
@@ -409,7 +408,7 @@ impl MhBenchmarkModel for LinearRegressionModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::{gamma, normal};
+            use aleator_core::distributions::{gamma, normal};
 
             // Prior on intercept
             let alpha = ctx.sample(auto(), &normal(0.0, 10.0))?;

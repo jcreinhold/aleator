@@ -9,7 +9,7 @@ use crate::{
     dynamics::{LogProbabilityModel, ModelEvaluation},
     error::{NutsError, NutsResult},
 };
-use aleator_math::ParameterVector;
+use aleator_linalg::ParameterVector;
 use tracing::warn;
 
 /// Robust evaluator for safe model evaluation.

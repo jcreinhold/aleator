@@ -6,7 +6,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::ParameterVector;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::dynamics::ModelEvaluation;
 use aleator::nuts::{LogProbabilityModel, NutsConfig, NutsError, NutsSampler, ParallelNutsConfig, run_parallel_nuts};
 use std::sync::Arc;

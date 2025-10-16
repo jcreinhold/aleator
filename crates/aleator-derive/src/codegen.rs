@@ -39,7 +39,7 @@ fn parse_distribution(dist_str: &str) -> TokenStream {
             .collect::<Vec<_>>()
             .join(", ");
 
-        let new_call = format!("::aleator_distributions::{dist_name}({params_with_types})");
+        let new_call = format!("::aleator_core::{dist_name}({params_with_types})");
 
         new_call
             .parse()
@@ -172,7 +172,7 @@ fn parse_distribution_sample(dist_str: &str) -> TokenStream {
     let dist_call = parse_distribution(dist_str);
     quote! {
         {
-            use ::aleator_distributions::Distribution;
+            use ::aleator_core::Distribution;
             let dist = #dist_call;
             dist.sample(rng)
         }
@@ -184,7 +184,7 @@ fn parse_distribution_log_prob(dist_str: &str, field_name: &syn::Ident) -> Token
     let dist_call = parse_distribution(dist_str);
     quote! {
         {
-            use ::aleator_distributions::Distribution;
+            use ::aleator_core::Distribution;
             let dist = #dist_call;
             dist.log_prob(self.#field_name)
         }

@@ -12,7 +12,7 @@
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::api::values::TrackedValue;
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use approx::assert_relative_eq;
 
 const TOLERANCE: f64 = 1e-10;

@@ -3,7 +3,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_math::{CovarianceMatrix, perf::Workspace};
+use aleator_math::linalg::{matrix::CovarianceMatrix, workspace::Workspace};
 use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 

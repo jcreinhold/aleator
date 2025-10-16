@@ -385,5 +385,5 @@ if resample_rate > 0.9 {
 ## See Also
 
 - [aleator-mcmc](../aleator-mcmc) - MCMC methods
-- [aleator-distributions](../aleator-distributions) - Core distributions
+- [aleator-core](../aleator-core) - Core distributions
 - [Examples](examples/) - Complete SMC examples

@@ -4,23 +4,21 @@
 //! Metropolis-Hastings, including initialization and the main sampling loop.
 
 use crate::api::config::{InitMethod, MCMCConfig};
-use crate::api::error::{MCMCError, ParameterNotFoundError, ProgramExecutionError};
+use crate::api::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
 use crate::parameters::parameter::ParameterInfo;
 use crate::parameters::trace::ExecutionTrace;
-use crate::proposals::{discrete_support, generate_mh_proposal, is_discrete_tractable, log_jacobian_adjustment};
 use crate::sampling::acceptance::sample_discrete_exact;
 use crate::sampling::context::MCMCContext;
 use crate::sampling::proposal::{clamp_to_distribution_bounds, evaluate_at_parameter_with_delta};
-use aleator_address::Address;
-use aleator_distributions::distribution::uniform;
-use aleator_distributions::sampling::new_rng_seeded;
-use aleator_model::ContextError;
+use aleator_core::distributions::{Distribution, uniform};
+use aleator_core::sampling::new_rng_seeded;
+use aleator_core::{Address, ContextError};
 use fxhash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, instrument, trace, warn};
 
-/// Result type for chain execution: (`parameter_samples`, `acceptance_rate`)
-pub type ChainResult = (FxHashMap<Address, Vec<f64>>, f64);
+/// Result type for chain execution
+pub type ChainResult = (Vec<f64>, FxHashMap<Address, Vec<f64>>, f64);
 
 /// Run a Random Scan Metropolis-Hastings chain.
 ///
@@ -32,7 +30,8 @@ pub type ChainResult = (FxHashMap<Address, Vec<f64>>, f64);
 ///
 /// # Returns
 ///
-/// Returns (`parameter_samples`, `acceptance_rate`) where:
+/// Returns (samples, `parameter_samples`, `acceptance_rate`) where:
+/// - samples: The output parameter values
 /// - `parameter_samples`: All parameter values indexed by address
 /// - `acceptance_rate`: Overall chain acceptance rate
 ///
@@ -51,14 +50,15 @@ pub fn run_random_scan_chain<F>(
     base_step_size: f64,
     chain_id: usize,
     progress: Option<&AtomicUsize>,
-) -> Result<ChainResult, MCMCError>
+) -> Result<ChainResult, InferenceError>
 where
-    F: Fn(&mut MCMCContext) -> Result<(), ContextError> + Send + Sync,
+    F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
 {
     let mut rng = new_rng_seeded(config.seed.unwrap_or(0).saturating_add(chain_id as u64));
 
     // Calculate actual number of samples after thinning
     let thinned_samples = config.samples.div_ceil(config.thin); // Round up
+    let mut samples = Vec::with_capacity(thinned_samples);
     let total_iterations = config.warmup.saturating_add(config.samples);
 
     // Calculate rough capacity estimate for arena-like allocation optimization
@@ -69,7 +69,7 @@ where
     // Initialize chain by extracting ALL parameters
     // Use chain-specific seed for deterministic initialization
     let init_seed = config.seed.unwrap_or(0).saturating_add(chain_id as u64);
-    let (mut parameters, template_trace, _parameter_order, _name_mapping) = initialize_all_parameters(
+    let (mut parameters, template_trace, output_param_idx) = initialize_all_parameters(
         &program,
         init_seed,
         &config.init_method,
@@ -95,7 +95,7 @@ where
     );
 
     if parameters.is_empty() {
-        return Err(MCMCError::Algorithm("No parameters found in model".into()));
+        return Err(InferenceError::Algorithm("No parameters found in model".into()));
     }
 
     // Verify arena allocation effectiveness
@@ -137,10 +137,6 @@ where
     let mut current_trace = template_trace;
     let mut current_log_prob = current_trace.total_log_prob();
 
-    // Create ONE context for the entire chain - MAJOR PERFORMANCE WIN!
-    // This avoids creating 100,000+ contexts (one per proposal)
-    let mut ctx = MCMCContext::with_seed_and_capacity(init_seed, refined_capacity_hint);
-
     // Log initial state for debugging stuck chains
     info!(
         chain_id = chain_id,
@@ -153,7 +149,7 @@ where
 
     // Log initial parameter values
     for param in &parameters {
-        if let Some(site) = current_trace.get(param.address) {
+        if let Some(site) = current_trace.get(&param.address) {
             debug!(
                 chain_id = chain_id,
                 parameter = %param.address,
@@ -165,36 +161,87 @@ where
     }
 
     for i in 0..total_iterations {
-        aleator_tracy::profile_zone!("mcmc_iter", {
+        aleator_core::profile_zone!("mcmc_iter", {
+            // Store sample after warmup (current state, regardless of whether we update)
+            // Apply thinning: only store every nth sample
+            if i >= config.warmup {
+                let post_warmup_iter = i.saturating_sub(config.warmup);
+                if config.thin > 0 && (post_warmup_iter.checked_rem(config.thin) == Some(0)) {
+                    let output_param = parameters
+                        .get(output_param_idx)
+                        .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".into()))?;
+                    let output_site = current_trace
+                        .get(&output_param.address)
+                        .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".into()))?;
+                    samples.push(output_site.value);
+
+                    // Log stored samples to diagnose stuck chains
+                    if post_warmup_iter < config.thin.saturating_mul(5) {
+                        debug!(
+                            iteration = i,
+                            chain_id = chain_id,
+                            sample_index = post_warmup_iter.checked_div(config.thin).unwrap_or(0),
+                            stored_value = output_site.value,
+                            parameter = %output_param.address,
+                            "Stored sample after warmup"
+                        );
+                    }
+
+                    // Store all parameter values. We iterate through our known parameters
+                    // rather than the trace to maintain consistent ordering and avoid the
+                    // overhead of dynamic address lookups. This is safe because we know
+                    // all parameters exist in the trace (established during initialization).
+                    for param in &parameters {
+                        // Get the parameter value from the trace. This should always succeed
+                        // because we initialized the parameter list from the trace, but we handle
+                        // the error case for robustness.
+                        let site = current_trace.get(&param.address).ok_or_else(|| {
+                            InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                parameter: param.address.to_string(),
+                                context: "in trace during sampling",
+                            })
+                        })?;
+                        let param_samples = parameter_samples.get_mut(&param.address).ok_or_else(|| {
+                            InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                parameter: param.address.to_string(),
+                                context: "in samples map",
+                            })
+                        })?;
+                        param_samples.push(site.value);
+                    }
+                }
+            }
+
             // Randomly select parameter to update (uniform selection for detailed balance)
             let param_idx = uniform(0.0, parameters.len() as f64).sample(&mut rng) as usize;
             let param = parameters
                 .get_mut(param_idx)
-                .ok_or_else(|| MCMCError::Algorithm("Invalid parameter index".into()))?;
+                .ok_or_else(|| InferenceError::Algorithm("Invalid parameter index".into()))?;
 
             // **PERFORMANCE OPTIMIZATION**: Single lookup eliminates 2-3 redundant hash operations
             // Previous approach: separate calls to get(), get_compact_distribution(), and create_proposal_delta()
             // New approach: single call returning all required information
             let (current_site, compact_dist, precomputed_delta) = current_trace
-                .get_parameter_mcmc_info(param.address)
-                .ok_or_else(|| MCMCError::Algorithm("Parameter not found in trace".into()))?;
+                .get_parameter_mcmc_info(&param.address)
+                .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".into()))?;
 
             // Debug: log distribution info
             if i < 10 || i % 1000 == 0 || param.address.to_string() == "z" {
                 debug!(
                     parameter = %param.address,
                     distribution = compact_dist.type_name(),
-                    is_discrete = is_discrete_tractable(&compact_dist),
+                    is_discrete = compact_dist.is_discrete_tractable(),
                     current_value = current_site.value,
                     "Checking parameter type"
                 );
             }
 
             // Check if this is a discrete parameter with tractable support
-            if is_discrete_tractable(&compact_dist) {
+            if compact_dist.is_discrete_tractable() {
                 // Use exact conditional sampling for discrete parameters
-                let support = discrete_support(&compact_dist)
-                    .ok_or_else(|| MCMCError::Algorithm("Failed to get discrete support".into()))?;
+                let support = compact_dist
+                    .discrete_support()
+                    .ok_or_else(|| InferenceError::Algorithm("Failed to get discrete support".into()))?;
 
                 // Always log when we use exact sampling for debugging
                 info!(
@@ -206,7 +253,7 @@ where
                 );
 
                 // Sample from exact conditional distribution
-                match sample_discrete_exact(&program, param, &support, &mut current_trace, &mut rng, &mut ctx) {
+                match sample_discrete_exact(&program, param, support, &mut current_trace, &mut rng) {
                     Ok((new_value, new_log_prob)) => {
                         current_log_prob = new_log_prob;
                         param.accepts = param.accepts.saturating_add(1); // Exact sampling always "accepts"
@@ -230,7 +277,7 @@ where
                 // Use standard Metropolis-Hastings for continuous parameters
                 param.proposals = param.proposals.saturating_add(1);
 
-                let proposal = generate_mh_proposal(&compact_dist, current_site.value, param.step_size, &mut rng);
+                let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
 
                 // Log all proposals during warmup to diagnose stuck chains
                 if i < 20 || i % 100 == 0 {
@@ -247,13 +294,8 @@ where
 
                 // **PERFORMANCE OPTIMIZATION**: Use pre-computed delta to avoid redundant hash lookup
                 // The delta was already computed during the optimized parameter info retrieval above
-                let proposed_state_result = evaluate_at_parameter_with_delta(
-                    &program,
-                    proposal,
-                    &mut current_trace,
-                    precomputed_delta,
-                    &mut ctx,
-                );
+                let proposed_state_result =
+                    evaluate_at_parameter_with_delta(&program, proposal, &mut current_trace, precomputed_delta);
 
                 // Handle acceptance/rejection with rollback capability
                 match proposed_state_result {
@@ -262,7 +304,7 @@ where
                         // For transformed proposals (Beta, Gamma), we need Jacobian adjustment:
                         // log(α) = log(p(θ'|x)) - log(p(θ|x)) + log(q(θ|θ')) - log(q(θ'|θ))
                         // The proposal ratio term comes from the Jacobian of the transformation
-                        let log_jacobian = log_jacobian_adjustment(&compact_dist, current_site.value, proposal);
+                        let log_jacobian = compact_dist.log_jacobian_adjustment(current_site.value, proposal);
                         let log_ratio = proposed_state.log_prob - current_log_prob + log_jacobian;
                         let accept_prob = log_ratio.min(0.0).exp();
 
@@ -320,7 +362,9 @@ where
                         } else {
                             // REJECT: Rollback the trace to its original state
                             current_trace.rollback_proposal(&delta).map_err(|_| {
-                                MCMCError::Algorithm("Failed to rollback rejected proposal - trace corrupted".into())
+                                InferenceError::Algorithm(
+                                    "Failed to rollback rejected proposal - trace corrupted".into(),
+                                )
                             })?;
 
                             if i < 20 || i % 100 == 0 {
@@ -337,7 +381,7 @@ where
                             }
                         }
                     }
-                    Err(MCMCError::NumericalInstability(_)) => {
+                    Err(InferenceError::NumericalInstability(_)) => {
                         // Auto-reject numerical instabilities
                         // No rollback needed as evaluate_at_parameter would have failed
                         // before modifying the trace
@@ -367,35 +411,10 @@ where
                 p.fetch_add(1, Ordering::Relaxed);
             }
 
-            // CRITICAL FIX: Store samples AFTER parameter updates, not before
-            // This ensures we capture the updated state from each iteration
-            if i >= config.warmup {
-                let post_warmup_iter = i.saturating_sub(config.warmup);
-                #[allow(clippy::arithmetic_side_effects)] // config.thin == 0 check prevents division by zero
-                if config.thin == 0 || (post_warmup_iter % config.thin == 0) {
-                    // Store all parameter values after the update
-                    for param in &parameters {
-                        let site = current_trace.get(param.address).ok_or_else(|| {
-                            MCMCError::ParameterNotFound(ParameterNotFoundError {
-                                parameter: param.address.to_string(),
-                                context: "in trace during sampling",
-                            })
-                        })?;
-                        let param_samples = parameter_samples.get_mut(&param.address).ok_or_else(|| {
-                            MCMCError::ParameterNotFound(ParameterNotFoundError {
-                                parameter: param.address.to_string(),
-                                context: "in samples map",
-                            })
-                        })?;
-                        param_samples.push(site.value);
-                    }
-                }
-            }
-
             // No step size finalization needed - using fixed step sizes throughout
 
             // Mark frame boundary for tracy iteration timing
-            aleator_tracy::profile_frame!();
+            aleator_core::profile_frame!();
         }); // End mcmc_iter zone
     }
 
@@ -412,6 +431,7 @@ where
         chain_id = chain_id,
         acceptance_rate = format!("{:.1}%", 100.0 * acceptance_rate),
         thinning = config.thin,
+        stored_samples = samples.len(),
         total_post_warmup_iters = config.samples,
         "Random scan chain completed"
     );
@@ -455,7 +475,7 @@ where
         }
     }
 
-    Ok((parameter_samples, acceptance_rate))
+    Ok((samples, parameter_samples, acceptance_rate))
 }
 
 /// Initialize all parameters by running the program once.
@@ -484,17 +504,9 @@ pub fn initialize_all_parameters<F>(
     init_method: &InitMethod,
     base_step_size: f64,
     capacity_hint: Option<usize>,
-) -> Result<
-    (
-        Vec<ParameterInfo>,
-        ExecutionTrace,
-        Vec<Address>,
-        FxHashMap<String, Vec<Address>>,
-    ),
-    MCMCError,
->
+) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
 where
-    F: Fn(&mut MCMCContext) -> Result<(), ContextError>,
+    F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
 {
     // Create context with capacity hint if provided for arena-like allocation
     let mut ctx = if let Some(hint) = capacity_hint {
@@ -507,8 +519,8 @@ where
     } else {
         MCMCContext::with_seed(seed)
     };
-    program(&mut ctx).map_err(|e| {
-        MCMCError::ProgramExecution(ProgramExecutionError {
+    let output_value = program(&mut ctx).map_err(|e| {
+        InferenceError::ProgramExecution(ProgramExecutionError {
             context: "Failed to run initial program",
             source: Box::new(e),
         })
@@ -520,7 +532,7 @@ where
     let all_params: Vec<_> = trace.iter().filter(|site| !site.is_observed).collect();
 
     if all_params.is_empty() {
-        return Err(MCMCError::Algorithm("No sampled parameters found in trace".into()));
+        return Err(InferenceError::Algorithm("No sampled parameters found in trace".into()));
     }
 
     info!(
@@ -530,10 +542,10 @@ where
     );
 
     // Apply initialization method if not FromPrior
-    let final_trace = match init_method {
+    let (final_trace, final_output_value) = match init_method {
         InitMethod::FromPrior => {
             // Use the values sampled from the prior
-            trace.clone()
+            (trace.clone(), output_value)
         }
         InitMethod::Fixed(fixed_value) => {
             // Initialize all parameters to a fixed value
@@ -545,7 +557,11 @@ where
             // Update all parameter values with the fixed value
             for param_site in &all_params {
                 // Clamp value to valid range based on distribution type
-                let bounded_value = clamp_to_distribution_bounds(*fixed_value, &param_site.distribution);
+                let bounded_value = clamp_to_distribution_bounds(
+                    *fixed_value,
+                    param_site.distribution.type_name(),
+                    &param_site.distribution,
+                );
 
                 debug!(
                     address = %param_site.address,
@@ -556,22 +572,22 @@ where
                 );
 
                 modified_trace
-                    .update_value(param_site.address, bounded_value, 0.0)
-                    .map_err(|e| MCMCError::Algorithm(format!("Failed to update parameter value: {e}").into()))?;
+                    .update_value(&param_site.address, bounded_value, 0.0)
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter value: {e}").into()))?;
             }
 
             // Re-run program to compute correct log probabilities
             let mut replay_ctx = MCMCContext::with_seed(seed);
-            let (updated_trace, ()) = replay_ctx
-                .replay_with_trace(modified_trace, |ctx| program(ctx))
+            let (updated_trace, new_output) = replay_ctx
+                .replay_with_trace_inplace(modified_trace, |ctx| program(ctx))
                 .map_err(|e| {
-                    MCMCError::ProgramExecution(ProgramExecutionError {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
                         context: "Failed to re-run program with fixed initialization",
                         source: Box::new(e),
                     })
                 })?;
 
-            updated_trace
+            (updated_trace, new_output)
         }
         InitMethod::Dispersed { center, scale } => {
             // Initialize with random dispersion around center
@@ -582,14 +598,18 @@ where
 
             // Create RNG for dispersed initialization
             let mut rng = new_rng_seeded(seed.wrapping_add(42)); // Different seed for dispersion
-            use aleator_distributions::distribution::normal;
+            use aleator_core::distributions::normal;
 
             // Update all parameter values with dispersed values
             for param_site in &all_params {
                 let init_value = normal(*center, *scale).sample(&mut rng);
 
                 // Clamp value to valid range based on distribution type
-                let bounded_value = clamp_to_distribution_bounds(init_value, &param_site.distribution);
+                let bounded_value = clamp_to_distribution_bounds(
+                    init_value,
+                    param_site.distribution.type_name(),
+                    &param_site.distribution,
+                );
 
                 debug!(
                     address = %param_site.address,
@@ -600,27 +620,28 @@ where
                 );
 
                 modified_trace
-                    .update_value(param_site.address, bounded_value, 0.0)
-                    .map_err(|e| MCMCError::Algorithm(format!("Failed to update parameter value: {e}").into()))?;
+                    .update_value(&param_site.address, bounded_value, 0.0)
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter value: {e}").into()))?;
             }
 
             // Re-run program to compute correct log probabilities
             let mut replay_ctx = MCMCContext::with_seed(seed);
-            let (updated_trace, ()) = replay_ctx
-                .replay_with_trace(modified_trace, |ctx| program(ctx))
+            let (updated_trace, new_output) = replay_ctx
+                .replay_with_trace_inplace(modified_trace, |ctx| program(ctx))
                 .map_err(|e| {
-                    MCMCError::ProgramExecution(ProgramExecutionError {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
                         context: "Failed to re-run program with dispersed initialization",
                         source: Box::new(e),
                     })
                 })?;
 
-            updated_trace
+            (updated_trace, new_output)
         }
     };
 
     // Create ParameterInfo for each parameter
     let mut parameters = Vec::with_capacity(all_params.len());
+    let mut output_idx = 0;
 
     for (i, param_site) in all_params.iter().enumerate() {
         debug!(
@@ -632,17 +653,12 @@ where
         );
 
         parameters.push(ParameterInfo::from_site(param_site, base_step_size));
+
+        // Find which parameter corresponds to the output
+        if (param_site.value - final_output_value).abs() < 1e-10 {
+            output_idx = i;
+        }
     }
 
-    // Get parameter order from the context
-    let parameter_order = ctx.parameter_order().to_vec();
-
-    // Extract name mapping from context, converting &'static str keys to String
-    let name_to_addresses: FxHashMap<String, Vec<Address>> = ctx
-        .name_to_addresses()
-        .iter()
-        .map(|(&name, addresses)| (name.to_string(), addresses.clone()))
-        .collect();
-
-    Ok((parameters, final_trace, parameter_order, name_to_addresses))
+    Ok((parameters, final_trace, output_idx))
 }

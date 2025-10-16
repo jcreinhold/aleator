@@ -16,7 +16,7 @@ use aleator::autodiff::api::distributions::{
     bernoulli, beta, cauchy, exponential, gamma, half_cauchy, normal, student_t, uniform,
 };
 use aleator::autodiff::api::values::TrackedValue;
-use aleator_model::ContextError;
+use aleator_core::ContextError;
 use fxhash::FxHashMap;
 
 use crate::internal::lazy_program::{DistSpec, Operation, ValueSpec};

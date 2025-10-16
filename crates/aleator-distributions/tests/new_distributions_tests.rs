@@ -6,13 +6,13 @@
 
 use aleator_distributions::sampling::new_rng;
 use aleator_distributions::{
-    binomial, cauchy, chi_square, discrete_uniform, f_distribution, geometric, laplace, logistic, lognormal,
-    negative_binomial, student_t, weibull,
+    Distribution, binomial, cauchy, chi_square, discrete_uniform, f_distribution, geometric, laplace, logistic,
+    lognormal, negative_binomial, student_t, weibull,
 };
 
 #[test]
 fn test_chi_square_sampling() {
-    let chi2 = chi_square(5.0);
+    let chi2 = chi_square(5);
     let mut rng = new_rng();
 
     for _ in 0..100 {
@@ -206,11 +206,7 @@ fn test_discrete_uniform_sampling() {
     // Log prob should be -inf for invalid values
     assert!(die.log_prob(0.0).is_infinite());
     assert!(die.log_prob(7.0).is_infinite());
-
-    // NOTE: Current implementation rounds non-integers instead of rejecting them
-    // This is mathematically incorrect for discrete distributions but matches current behavior
-    let log_prob_3_5 = die.log_prob(3.5);
-    assert!(log_prob_3_5.is_finite()); // Gets rounded to 4, which is valid
+    assert!(die.log_prob(3.5).is_infinite()); // Non-integer
 }
 
 #[test]

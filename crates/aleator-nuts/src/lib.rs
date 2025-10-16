@@ -88,8 +88,8 @@ pub mod prelude {
     // From aleator_autodiff
     pub use aleator_autodiff::GradientContext;
 
-    // From aleator_model
-    pub use aleator_model::{Context, Program};
+    // From aleator_core
+    pub use aleator_core::{Context, Program};
 }
 
 #[cfg(test)]

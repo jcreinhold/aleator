@@ -25,7 +25,7 @@
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{auto, auto_indexed};
-use aleator_distributions::{beta, gamma, normal};
+use aleator_core::distributions::{beta, gamma, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -58,7 +58,7 @@ struct PerformanceMetrics {
 /// - Mixed parameter types and scales
 /// - Realistic complexity (representative of real applications)
 /// - Known ground truth for validation
-fn standardized_comparison_model(ctx: &mut MCMCContext) -> Result<f64, aleator_model::ContextError> {
+fn standardized_comparison_model(ctx: &mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
     // Hierarchical structure with moderate correlations
     let global_mean = ctx.sample(auto(), &normal(0.0, 2.0))?;
     let global_precision = ctx.sample(auto(), &gamma(2.0, 1.0))?;

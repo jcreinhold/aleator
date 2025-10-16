@@ -17,7 +17,7 @@ impl Geometric {
     /// Compute log probability for Geometric distribution.
     /// Log PMF: log(p) + (k-1)*log(1-p) for k = 1, 2, 3, ...
     /// Note: This is the version where k is the number of trials until success
-    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, p: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, p: Value) -> Value {
         let one = builder.ins().f64const(1.0);
         let one_minus_p = builder.ins().fsub(one, p);
 
@@ -35,7 +35,7 @@ impl Geometric {
     ///
     /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂p`)
     /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
-    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, p: Value) -> (Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder, x: Value, p: Value) -> (Value, Value) {
         let zero = builder.ins().f64const(0.0);
         let one = builder.ins().f64const(1.0);
         let one_minus_p = builder.ins().fsub(one, p);
@@ -56,19 +56,19 @@ impl Geometric {
 impl IRDistribution for Geometric {
     type Family = GeometricFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 1, "Geometric requires [p]");
         Self::log_pdf(builder, x, params[0])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 1, "Geometric requires [p]");
         let (dx, d_p) = Self::partials(builder, x, params[0]);
         DistributionPartials { dx, dparams: vec![d_p] }
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder<'_>,
+        builder: &mut FunctionBuilder,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

@@ -27,8 +27,7 @@
 
 use crate::dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel};
 use crate::error::{NutsError, NutsResult};
-use aleator_math::CovarianceMatrix;
-use aleator_math::ParameterVector;
+use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;
 use std::f64;
 use tracing::{debug, instrument, trace};

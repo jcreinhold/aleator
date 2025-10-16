@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 # =============================================================================
 
 
-def effective_sample_size(samples: np.ndarray, max_lag: int = 50) -> "Float":
+def effective_sample_size(samples: np.ndarray, max_lag: int = 50) -> Float:
     """Calculate effective sample size using Geyer's initial monotone sequence estimator.
 
     ESS = n / (1 + 2 * Σ_k ρ_k) where ρ_k is autocorrelation at lag k.
@@ -73,7 +73,7 @@ def effective_sample_size(samples: np.ndarray, max_lag: int = 50) -> "Float":
     return max(1, min(n, ess))  # ESS can't exceed n
 
 
-def monte_carlo_standard_error(samples: np.ndarray) -> "Float":
+def monte_carlo_standard_error(samples: np.ndarray) -> Float:
     """Calculate Monte Carlo standard error for mean estimator.
 
     SE_MC = σ / √(ESS) where ESS is effective sample size.
@@ -91,7 +91,7 @@ def monte_carlo_standard_error(samples: np.ndarray) -> "Float":
     return np.std(samples, ddof=1) / np.sqrt(ess)
 
 
-def geweke_diagnostic(samples: np.ndarray, first_frac: float = 0.1, last_frac: float = 0.5) -> tuple["Float", bool]:
+def geweke_diagnostic(samples: np.ndarray, first_frac: float = 0.1, last_frac: float = 0.5) -> tuple[Float, bool]:
     """Geweke convergence diagnostic comparing chain segments.
 
     Tests stationarity by comparing means of first and last chain segments.
@@ -197,9 +197,9 @@ class StatisticalVerifier:
 
     def __init__(
         self,
-        analytical_mean: "Float",
-        analytical_std: "Float",
-        distribution: "Distribution | None" = None,
+        analytical_mean: Float,
+        analytical_std: Float,
+        distribution: Distribution | None = None,
     ):
         """Initialize verifier with analytical results.
 

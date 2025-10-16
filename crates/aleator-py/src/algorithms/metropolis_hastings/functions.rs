@@ -3,8 +3,6 @@
 //! This module provides the elegant solution: instead of passing context objects
 //! to Python, we pass functions that close over the context.
 
-#![allow(unsafe_code)] // Allow unsafe operations for callbacks (see docs/ARCHITECTURE_DECISIONS.md)
-
 use crate::core::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use aleator::metropolis_hastings::MCMCContext as RustContext;
 use pyo3::exceptions::PyTypeError;
@@ -88,38 +86,38 @@ fn observe_distribution(ctx: &mut RustContext, name: &str, dist: &Bound<'_, PyAn
 
 /// Enum to hold different distribution types
 enum NativeDistribution {
-    Normal(aleator::Normal),
-    Beta(aleator::Beta),
-    Uniform(aleator::Uniform),
-    Gamma(aleator::Gamma),
-    Bernoulli(aleator::Bernoulli),
-    Categorical(aleator::Categorical),
+    Normal(aleator_core::distributions::Normal),
+    Beta(aleator_core::distributions::Beta),
+    Uniform(aleator_core::distributions::Uniform),
+    Gamma(aleator_core::distributions::Gamma),
+    Bernoulli(aleator_core::distributions::Bernoulli),
+    Categorical(aleator_core::distributions::Categorical),
 }
 
 /// Extract native distribution from Python object
 fn extract_native_distribution(distribution: &Bound<'_, PyAny>) -> PyResult<NativeDistribution> {
     // Try to extract each distribution type
-    if let Ok(dist) = distribution.extract::<PyRef<'_, PyNormal>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
         return Ok(NativeDistribution::Normal(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<'_, PyUniform>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
         return Ok(NativeDistribution::Uniform(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<'_, PyBeta>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
         return Ok(NativeDistribution::Beta(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<'_, PyGamma>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
         return Ok(NativeDistribution::Gamma(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<'_, PyBernoulli>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
         return Ok(NativeDistribution::Bernoulli(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<'_, PyCategorical>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
         return Ok(NativeDistribution::Categorical(dist.native_dist().clone()));
     }
 

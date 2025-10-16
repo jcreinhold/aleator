@@ -14,5 +14,9 @@
 // Export the particle filtering trace - this is THE trace for SMC
 pub use particle_trace::{SMCTrace, TraceArena};
 
+// Re-export generator types for dynamic model support
+pub use trace_generator::{TimeIndexedGenerator, TraceGenerator};
+
 // Internal modules
 mod particle_trace;
+mod trace_generator;

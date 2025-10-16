@@ -15,15 +15,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator::ParameterVector;
 use aleator::auto_indexed;
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{beta, gamma, normal, uniform};
 use aleator::autodiff::api::values::TrackedValue;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::dynamics::ModelEvaluation;
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;

@@ -1,7 +1,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_math::{CovarianceMatrix, perf::Workspace};
+use aleator_math::linalg::{matrix::CovarianceMatrix, workspace::Workspace};
 use std::time::Instant;
 
 fn main() {
@@ -15,14 +15,14 @@ fn main() {
 
         // Warm up
         for _ in 0..100 {
-            let _solution = matrix.solve_with_workspace(&v, &mut workspace);
+            let _ = matrix.solve_with_workspace(&v, &mut workspace);
         }
 
         // Measure
         let start = Instant::now();
         let iterations = 100_000;
         for _ in 0..iterations {
-            let _solution = matrix.solve_with_workspace(&v, &mut workspace).unwrap();
+            let _ = matrix.solve_with_workspace(&v, &mut workspace).unwrap();
         }
         let elapsed = start.elapsed();
 

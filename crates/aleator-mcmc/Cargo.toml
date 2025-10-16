@@ -14,12 +14,9 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-address = { workspace = true }
+aleator-core = { workspace = true }
 aleator-diagnostics = { workspace = true }
-aleator-distributions = { workspace = true }
-aleator-math = { workspace = true }
-aleator-model = { workspace = true }
-aleator-tracy = { workspace = true }
+aleator-linalg = { workspace = true }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
 smallvec = "1.15"
@@ -28,15 +25,17 @@ tracing = { workspace = true }
 tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
 [dev-dependencies]
-aleator-macros = { workspace = true }
 approx = { workspace = true }
 criterion = { workspace = true }
-tracing-subscriber = { workspace = true }
 
 [features]
 default = ["std"]
 std = ["thiserror/std"]
-tracy = ["aleator-tracy/tracy", "dep:tracy-client"]
+tracy = ["aleator-core/tracy", "dep:tracy-client"]
+
+[[bench]]
+harness = false
+name = "bench_addressing"
 
 [[bench]]
 harness = false
@@ -48,7 +47,15 @@ name = "bench_mcmc_parallel"
 
 [[bench]]
 harness = false
+name = "bench_observe_many"
+
+[[bench]]
+harness = false
 name = "bench_collapsed_sampling"
+
+[[bench]]
+harness = false
+name = "bench_mcmc_adaptive"
 
 [[bench]]
 harness = false

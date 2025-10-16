@@ -39,7 +39,7 @@ use aleator_autodiff::{
     GradientContext,
     api::distributions::{beta, gamma, normal},
 };
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use approx::assert_relative_eq;
 
 const FINITE_DIFF_H: f64 = 1e-8;

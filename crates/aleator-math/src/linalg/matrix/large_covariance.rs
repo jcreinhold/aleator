@@ -5,6 +5,7 @@
 
 use crate::linalg::cholesky::cholesky_decompose_regularized;
 use crate::linalg::error::LinalgError;
+use crate::linalg::ops::{add_diagonal, outer_product_update};
 use tracing::{instrument, trace};
 
 /// Large covariance matrix with heap allocation.
@@ -62,25 +63,7 @@ impl LargeCovariance {
     /// Update covariance with outer product.
     pub fn update(&mut self, x: &[f64], a: f64) {
         debug_assert_eq!(x.len(), self.dim, "Vector dimension mismatch");
-
-        // Implement outer product update inline: C += a * x * x^T
-        for (i, &xi) in x.iter().enumerate().take(self.dim) {
-            let xi_scaled = a * xi;
-            let row_start = i * self.dim;
-
-            for (j, &xj) in x.iter().enumerate().take(i + 1) {
-                let update = xi_scaled * xj;
-                let idx = row_start + j;
-                self.data[idx] += update;
-
-                // Mirror to upper triangle
-                if i != j {
-                    let idx_transpose = j * self.dim + i;
-                    self.data[idx_transpose] += update;
-                }
-            }
-        }
-
+        outer_product_update(&mut self.data, x, a, self.dim);
         self.cholesky_valid = false;
     }
 
@@ -97,11 +80,7 @@ impl LargeCovariance {
 
             // Copy data and add regularization
             let mut temp = self.data.to_vec();
-            // Add regularization to diagonal
-            for i in 0..self.dim {
-                let idx = i * self.dim + i;
-                temp[idx] += self.epsilon;
-            }
+            add_diagonal(&mut temp, self.epsilon, self.dim);
 
             // Compute decomposition
             if cholesky_decompose_regularized(&temp, &mut self.cholesky_l, self.dim, self.epsilon).is_none() {

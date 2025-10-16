@@ -262,4 +262,4 @@ The crate uses `expect()` in performance-critical paths where bounds are guarant
 
 - [aleator-mcmc](../aleator-mcmc) - Uses these operations for adaptive MCMC
 - [aleator-nuts](../aleator-nuts) - Uses for mass matrix adaptation
-- [aleator-distributions](../aleator-distributions) - Core types and traits
+- [aleator-core](../aleator-core) - Core types and traits

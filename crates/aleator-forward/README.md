@@ -207,4 +207,4 @@ match sampler.run() {
 
 - [aleator-mcmc](../aleator-mcmc) - For posterior inference with MCMC
 - [aleator-smc](../aleator-smc) - For sequential/online inference
-- [aleator-distributions](../aleator-distributions) - Core distribution types
+- [aleator-core](../aleator-core) - Core distribution types

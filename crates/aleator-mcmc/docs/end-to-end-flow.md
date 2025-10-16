@@ -18,49 +18,35 @@ This document provides an exhaustive, step-by-step trace through the entire MCMC
 ### User Code
 
 ```rust
-// User defines model as a closure taking MCMCContext
-let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-    // No addresses needed - generated internally
-    let theta = ctx.sample(&beta(2.0, 2.0))?;
-    ctx.observe(&bernoulli(theta), 1.0)?;
-    Ok(())
+// User defines model
+let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
+    ctx.observe("obs", &bernoulli(theta), 1.0)?;
+    Ok(theta)
 };
 
-// Configure and run MCMC
+// Configure MCMC
+let mcmc = MetropolisHastings::new(0.1)?;
 let config = MCMCConfig::new()
-    .with_chains(4)
-    .with_warmup(1000)
-    .with_samples(2000);
+    .chains(4)
+    .warmup(1000)
+    .samples(2000);
 
-let result = mcmc(model, config)?;
-
-// Access results by parameter position (order of first appearance)
-let theta_samples = result.parameter_at(0).unwrap();
-println!("R-hat: {:.4}, ESS: {:.0}", result.r_hat(), result.ess());
+// Run inference
+let result = mcmc.sample(model, config)?;
 ```
-
-### Key Design: Automatic Address Generation
-
-When the model calls `ctx.sample(&distribution)`:
-1. The distribution provides a `type_id` (e.g., Normal=1, Beta=2)
-2. MCMCContext's `AddressCounter` generates: `Address::encode(SiteType::Sample, type_id, counter)`
-3. The address is stored in `parameter_order` for position-based result access
-4. The trace stores the parameter value at this address
-
-This design keeps the user API clean while maintaining deterministic execution tracking.
 
 ### Initial Call Flow
 
 ```mermaid
 graph TD
-    A[User Code] -->|"mcmc(model, config)"| B[mcmc function]
-    B -->|"MetropolisHastings::new(step_size)"| C[MetropolisHastings::sample]
-    C --> D{Adaptive Mode?}
-    D -->|Yes| E[run_adaptive_chain]
-    D -->|No| F[run_random_scan_chain]
-    F --> G{Multiple Chains?}
-    G -->|Yes| H[thread::scope parallel execution]
-    G -->|No| I[Single chain execution]
+    A[User Code] -->|"mcmc.sample(model, config)"| B[MetropolisHastings::sample]
+    B --> C{Adaptive Mode?}
+    C -->|Yes| D[run_adaptive_chain]
+    C -->|No| E[run_random_scan_chain]
+    E --> F{Multiple Chains?}
+    F -->|Yes| G[thread::scope parallel execution]
+    F -->|No| H[Single chain execution]
 ```
 
 ## 2. MCMC Sampler Initialization
@@ -68,12 +54,10 @@ graph TD
 ### MetropolisHastings::sample Implementation
 
 ```rust
-// sampling/metropolis.rs:132
-fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult, MCMCError>
-where F: Fn(&mut MCMCContext) -> Result<(), ContextError> + Send + Sync
+// algorithm.rs:1422-1558
+fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
+where F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync
 ```
-
-Note: The model returns `()` not a value - all parameter values are tracked internally.
 
 ```mermaid
 sequenceDiagram
@@ -112,15 +96,14 @@ sequenceDiagram
 ### run_random_scan_chain Function
 
 ```rust
-// chains/single.rs:47
-pub fn run_random_scan_chain<F>(
+// algorithm.rs:416-848
+fn run_random_scan_chain<F>(
     program: F,
     config: &MCMCConfig,
     base_step_size: f64,
     chain_id: usize,
     progress: Option<&AtomicUsize>,
-) -> Result<ChainResult, MCMCError>
-where F: Fn(&mut MCMCContext) -> Result<(), ContextError> + Send + Sync
+) -> Result<ChainResult, InferenceError>
 ```
 
 ```mermaid
@@ -160,15 +143,14 @@ graph TB
 ### initialize_all_parameters Function
 
 ```rust
-// chains/single.rs:365
-pub fn initialize_all_parameters<F>(
+// algorithm.rs:863-1028
+fn initialize_all_parameters<F>(
     program: &F,
     seed: u64,
     init_method: &InitMethod,
     base_step_size: f64,
     capacity_hint: Option<usize>,
-) -> Result<(Vec<ParameterInfo>, ExecutionTrace, Vec<Address>), MCMCError>
-where F: Fn(&mut MCMCContext) -> Result<(), ContextError>
+) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
 ```
 
 ```mermaid
@@ -182,24 +164,19 @@ sequenceDiagram
     MH->>MOD: program(&mut ctx)
 
     activate MOD
-    MOD->>CTX: sample(&beta(2.0, 2.0))
+    MOD->>CTX: sample("theta", &beta(2.0, 2.0))
     Note over CTX: First execution (not replay)
-    Note over CTX: Address generated internally
     CTX->>CTX: beta.sample(&mut rng) → 0.5
     CTX->>CTX: beta.log_prob(0.5) → -0.288
-    CTX->>TR: add(SampleSite with auto-generated Address)
+    CTX->>TR: add(SampleSite{...})
     CTX-->>MOD: Ok(0.5)
 
-    MOD->>CTX: observe(1.0, &bernoulli(0.5))
-    Note over CTX: Address generated internally
+    MOD->>CTX: observe("obs", &bernoulli(0.5), 1.0)
     CTX->>CTX: bernoulli.log_prob(1.0) → -0.693
     CTX->>TR: add observation to sum
     CTX-->>MOD: Ok(())
 
-    MOD->>CTX: finish()
-    CTX-->>MOD: Ok(())
-    
-    MOD-->>MH: Model execution complete
+    MOD-->>MH: Ok(0.5)
     deactivate MOD
 
     MH->>TR: trace.iter().filter(!is_observed)
@@ -219,23 +196,26 @@ sequenceDiagram
 ```mermaid
 graph LR
     subgraph "MCMCContext::sample"
-        A[Generate Address] --> B[AddressCounter::next_address]
-        B --> C{Replay?}
-        C -->|Yes| D[Get stored value from trace]
-        C -->|No| E[distribution.sample(&mut rng)]
-        
-        D --> F[Update log_prob in trace]
-        E --> G[Compute log_prob]
-        G --> H[Create SampleSite]
+        A[Check replay_mode] --> B{Mode?}
+        B -->|InPlace| C[Use trace pointer]
+        B -->|Clone| D[Use replay_trace]
+        B -->|None| E[Fresh sample]
+
+        C --> F[Get existing value]
+        D --> F
+        E --> G[distribution.sample]
+
+        F --> H[Compute log_prob]
+        G --> H
         H --> I[Add to trace]
-        F --> J[Return value]
-        I --> J
     end
 
-    subgraph "Address Generation"
-        B --> K[SiteType::Sample]
-        K --> L[Get distribution type_id]
-        L --> M[Encode(type, type_id, counter)]
+    subgraph "ExecutionTrace::add"
+        I --> J{is_observed?}
+        J -->|Yes| K[Add to observation_sum]
+        J -->|No| L[Store parameter]
+        L --> M[Update total_log_prob]
+        K --> M
     end
 ```
 
@@ -276,14 +256,14 @@ stateDiagram-v2
 ### 5.1 Parameter Selection and Retrieval
 
 ```rust
-// chains/single.rs:202-212
+// algorithm.rs:580-592
 // Randomly select parameter
 let param_idx = uniform(0.0, parameters.len() as f64).sample(&mut rng) as usize;
 let param = parameters.get_mut(param_idx)?;
 
-// Single optimized lookup (eliminates 2-3 redundant hash operations)
+// Single optimized lookup
 let (current_site, compact_dist, precomputed_delta) = current_trace
-    .get_parameter_mcmc_info(param.address)?;
+    .get_parameter_mcmc_info(&param.address)?;
 ```
 
 ```mermaid
@@ -304,7 +284,7 @@ graph TD
 ### 5.2 Proposal Generation
 
 ```rust
-// chains/single.rs:266
+// algorithm.rs:643-658
 let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
 ```
 
@@ -332,15 +312,13 @@ graph TB
 ### 5.3 Proposal Evaluation
 
 ```rust
-// sampling/proposal.rs:130
-pub fn evaluate_at_parameter_with_delta<F>(
+// algorithm.rs:1208-1284
+fn evaluate_at_parameter_with_delta<F>(
     program: &F,
     parameter_value: f64,
     template_trace: &mut ExecutionTrace,
     delta: ProposalDelta,
-    ctx: &mut MCMCContext,
-) -> Result<(ProposalState, ProposalDelta), MCMCError>
-where F: Fn(&mut MCMCContext) -> Result<(), ContextError>
+) -> Result<(ScalarState, ProposalDelta), InferenceError>
 ```
 
 ```mermaid
@@ -362,21 +340,19 @@ sequenceDiagram
     MH->>MOD: program(&mut ctx)
     activate MOD
 
-    MOD->>CTX: sample(&beta(2.0, 2.0))
+    MOD->>CTX: sample("theta", &beta(2.0, 2.0))
     Note over CTX: Replay mode - use stored value
-    CTX->>CTX: Generate address internally
-    CTX->>TR: get(address) → new_value
+    CTX->>TR: get(&address) → new_value
     CTX->>CTX: beta.log_prob(new_value)
     CTX->>TR: update log_prob
     CTX-->>MOD: Ok(new_value)
 
-    MOD->>CTX: observe(&bernoulli(new_value), 1.0)
-    CTX->>CTX: Generate address internally
+    MOD->>CTX: observe("obs", &bernoulli(new_value), 1.0)
     CTX->>CTX: bernoulli.log_prob(1.0)
     CTX->>TR: Update total_log_prob
     CTX-->>MOD: Ok(())
 
-    MOD-->>MH: Ok(())
+    MOD-->>MH: Ok(new_value)
     deactivate MOD
 
     MH->>CTX: clear_replay_mode()
@@ -387,7 +363,7 @@ sequenceDiagram
 ### 5.4 Acceptance Decision
 
 ```rust
-// chains/single.rs:298-314
+// algorithm.rs:676-752
 let log_jacobian = compact_dist.log_jacobian_adjustment(current_site.value, proposal);
 let log_ratio = proposed_state.log_prob - current_log_prob + log_jacobian;
 let accept_prob = log_ratio.min(0.0).exp();
@@ -396,7 +372,7 @@ let u = uniform(0.0, 1.0).sample(&mut rng);
 if u < accept_prob {
     // ACCEPT - trace already updated
     current_log_prob = proposed_state.log_prob;
-    param.accepts = param.accepts.saturating_add(1);
+    param.accepts += 1;
 } else {
     // REJECT - rollback
     current_trace.rollback_proposal(&delta)?;
@@ -462,17 +438,17 @@ graph LR
 ### 6.1 Sample Storage During Iterations
 
 ```rust
-// chains/single.rs:170-198
+// algorithm.rs:531-577
 if i >= config.warmup {
-    let post_warmup_iter = i.saturating_sub(config.warmup);
-    if config.thin > 0 && (post_warmup_iter.checked_rem(config.thin) == Some(0)) {
-        // Models now return (), so no output samples collected
-        
-        // Store all parameter values
+    let post_warmup_iter = i - config.warmup;
+    if post_warmup_iter % config.thin == 0 {
+        // Store primary output
+        samples.push(output_site.value);
+
+        // Store all parameters
         for param in &parameters {
-            let site = current_trace.get(param.address)?;
-            let param_samples = parameter_samples.get_mut(&param.address)?;
-            param_samples.push(site.value);
+            let site = current_trace.get(&param.address)?;
+            parameter_samples.get_mut(&param.address)?.push(site.value);
         }
     }
 }
@@ -487,10 +463,13 @@ graph TD
     E -->|"iter % thin == 0"| F[Store samples]
     E -->|Skip| C
 
-    F --> G[For each parameter]
-    G --> H[Get from trace]
-    H --> I[Store in parameter_samples]
-    I --> C
+    F --> G[Get output parameter]
+    G --> H[samples.push(value)]
+
+    F --> I[For each parameter]
+    I --> J[Get from trace]
+    J --> K[Store in parameter_samples]
+    K --> C
 ```
 
 ### 6.2 Chain Result Aggregation

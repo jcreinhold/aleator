@@ -8,7 +8,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_math::CovarianceMatrix;
+use aleator_math::linalg::{matrix::CovarianceMatrix, ops};
 use approx::assert_relative_eq;
 
 /// Test Cholesky decomposition with near-singular matrices.
@@ -84,6 +84,105 @@ fn test_outer_product_stability() {
     assert!(result.is_ok(), "Matrix became non-positive definite after updates");
 }
 
+/// Test vector operations with various sizes.
+#[test]
+fn test_vector_operations_correctness() {
+    // Test various sizes including non-aligned
+    for n in [7, 15, 31, 63, 127, 255] {
+        let x = (0..n).map(|i| (i as f64).sin()).collect::<Vec<_>>();
+        let y = (0..n).map(|i| (i as f64).cos()).collect::<Vec<_>>();
+
+        // Test dot product
+        let dot_result = ops::dot(&x, &y);
+        let expected_dot: f64 = x.iter().zip(y.iter()).map(|(a, b)| a * b).sum();
+        assert_relative_eq!(dot_result, expected_dot, epsilon = 1e-14);
+
+        // Test axpy
+        let mut y_result = y.clone();
+        ops::axpy(2.5, &x, 1.5, &mut y_result);
+
+        for i in 0..n {
+            let expected = 2.5f64.mul_add(x[i], 1.5 * y[i]);
+            assert_relative_eq!(y_result[i], expected, epsilon = 1e-14);
+        }
+
+        // Test scale
+        let mut x_result = x.clone();
+        ops::scale(3.1, &mut x_result);
+
+        for i in 0..n {
+            assert_relative_eq!(x_result[i], x[i] * 3.1, epsilon = 1e-14);
+        }
+    }
+}
+
+/// Test blocked Cholesky produces same result as standard.
+#[test]
+fn test_blocked_cholesky_equivalence() {
+    use aleator_math::linalg::cholesky::blocked::cholesky_decompose_blocked;
+    use aleator_math::linalg::cholesky::cholesky_decompose_inplace;
+
+    for n in [8, 16, 32, 64, 128] {
+        // Create positive definite matrix
+        let mut matrix = vec![0.0; n * n];
+        for i in 0..n {
+            for j in 0..=i {
+                let val = if i == j {
+                    n as f64 + (i as f64).sin().abs()
+                } else {
+                    0.1 * ((i + j) as f64).cos()
+                };
+                matrix[i * n + j] = val;
+                if i != j {
+                    matrix[j * n + i] = val;
+                }
+            }
+        }
+
+        let mut standard = matrix.clone();
+        let mut blocked = matrix.clone();
+
+        let success_standard = cholesky_decompose_inplace(&mut standard, n);
+        let success_blocked = cholesky_decompose_blocked(&mut blocked, n);
+
+        assert_eq!(success_standard, success_blocked);
+
+        if success_standard {
+            // Results should be nearly identical
+            for i in 0..n * n {
+                assert_relative_eq!(standard[i], blocked[i], epsilon = 1e-12);
+            }
+        }
+    }
+}
+
+/// Test operations with extreme values.
+#[test]
+fn test_extreme_values() {
+    let n = 8;
+
+    // Test with very small values
+    let small = vec![1e-100; n];
+    let result = ops::dot(&small, &small);
+    assert!(result.is_finite());
+    assert!(result >= 0.0);
+
+    // Test with very large values (but not overflow)
+    let large = vec![1e100; n];
+    let mut y = vec![1.0; n];
+    ops::axpy(1e-100, &large, 1.0, &mut y);
+
+    for val in &y {
+        assert!(val.is_finite());
+    }
+
+    // Test mixed scales
+    let mixed: Vec<f64> = (0..n).map(|i| 10_f64.powi(i as i32 - 4)).collect();
+    let result = ops::dot(&mixed, &mixed);
+    assert!(result.is_finite());
+    assert!(result > 0.0);
+}
+
 /// Test matrix operations preserve symmetry.
 #[test]
 #[allow(clippy::needless_range_loop)] // Loop over indices is clearer for symmetry test
@@ -136,4 +235,36 @@ fn test_mahalanobis_distance() {
     // Distance should scale accordingly
     let dist2 = cov.mahalanobis_distance(&x).unwrap();
     assert_relative_eq!(dist2, 2.5, epsilon = 1e-8);
+}
+
+/// Test numerical stability of triangular solves.
+#[test]
+fn test_triangular_solve_stability() {
+    for n in [4, 8, 16, 32] {
+        // Create well-conditioned lower triangular matrix
+        let mut l = vec![0.0; n * n];
+        for i in 0..n {
+            for j in 0..=i {
+                if i == j {
+                    l[i * n + j] = 0.1f64.mul_add(i as f64, 1.0);
+                } else {
+                    l[i * n + j] = 0.01 * (i - j) as f64;
+                }
+            }
+        }
+
+        let b = vec![1.0; n];
+        let mut x = vec![0.0; n];
+
+        // Forward solve
+        ops::solve_triangular(&l, &b, &mut x, n, true);
+
+        // Verify: L * x = b
+        let mut result = vec![0.0; n];
+        ops::gemv(1.0, &l, &x, 0.0, &mut result, n);
+
+        for i in 0..n {
+            assert_relative_eq!(result[i], b[i], epsilon = 1e-12);
+        }
+    }
 }

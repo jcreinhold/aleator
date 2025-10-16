@@ -1,6 +1,6 @@
 //! Error types specific to Sequential Monte Carlo.
 
-use aleator_model::ContextError;
+use aleator_core::ContextError;
 use thiserror::Error;
 
 /// Error type for SMC operations.

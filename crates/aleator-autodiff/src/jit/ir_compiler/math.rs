@@ -68,7 +68,7 @@ use cranelift_frontend::FunctionBuilder;
 ///   only contains odd powers, and the coefficients decay much faster
 /// - The minimax polynomial approximates `ln(1+s) - ln(1-s) - 2s` ≈ `2s·w(s²)`
 #[allow(clippy::many_single_char_names)]
-pub fn emit_log_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_log_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // ====== CONSTANTS ======
     // High-precision constants from fdlibm (IEEE 754 hex for exact precision)
     #[allow(clippy::unreadable_literal)]
@@ -173,7 +173,7 @@ pub fn emit_log_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// Accurate to ~10-14 decimal places for x ∈ [-10, 10].
 ///
 /// Exploits exp(x) = 2^(x/ln(2)) = 2^n * 2^f where n is integer, f is fraction.
-pub fn emit_exp_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_exp_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Clamp input to prevent overflow
     // exp(x) overflows to infinity for x > ~709.78
     // We clamp to a safe value that still produces large but finite results
@@ -244,7 +244,7 @@ pub fn emit_exp_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 ///
 /// Uses rational approximation for better numerical stability.
 /// Avoids overflow/underflow issues with large inputs.
-pub fn emit_sigmoid_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_sigmoid_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // For numerical stability, use different approximations based on x
     // sigmoid(x) = 1 / (1 + exp(-x))
     // For x > 0: sigmoid(x) = 1 / (1 + exp(-x))
@@ -286,7 +286,7 @@ pub fn emit_sigmoid_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 /// # Mathematical Foundation
 /// sin(x) has the Taylor series: x - x³/3! + x⁵/5! - x⁷/7! + ...
 /// We use a Remez polynomial which minimizes maximum error over the interval.
-pub fn emit_sin_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_sin_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Constants
     let two_pi = builder.ins().f64const(2.0 * std::f64::consts::PI);
     let pi = builder.ins().f64const(std::f64::consts::PI);
@@ -365,7 +365,7 @@ pub fn emit_sin_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// Rather than implementing a separate polynomial for cosine, we leverage
 /// the phase shift identity. This reduces code size and maintains consistency
 /// between sin and cos implementations.
-pub fn emit_cos_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_cos_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // cos(x) = sin(x + π/2)
     let half_pi = builder.ins().f64const(std::f64::consts::PI / 2.0);
     let x_shifted = builder.ins().fadd(x, half_pi);
@@ -377,7 +377,7 @@ pub fn emit_cos_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// # Design Rationale
 /// **Why ratio of sin/cos**: Direct from definition, leverages existing
 /// high-accuracy sin and cos implementations.
-pub fn emit_tan_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_tan_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let sin_x = emit_sin_approx(builder, x);
     let cos_x = emit_cos_approx(builder, x);
     builder.ins().fdiv(sin_x, cos_x)
@@ -389,7 +389,7 @@ pub fn emit_tan_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// **Why custom implementation**: atan2 requires handling all quadrants correctly
 /// and special cases for infinities and zeros. We use standard library approach
 /// with polynomial approximation for the core arctangent.
-pub fn emit_atan2_approx(builder: &mut FunctionBuilder<'_>, y: Value, x: Value) -> Value {
+pub fn emit_atan2_approx(builder: &mut FunctionBuilder, y: Value, x: Value) -> Value {
     let zero = builder.ins().f64const(0.0);
     let pi = builder.ins().f64const(std::f64::consts::PI);
     let half_pi = builder.ins().f64const(std::f64::consts::FRAC_PI_2);
@@ -438,7 +438,7 @@ pub fn emit_atan2_approx(builder: &mut FunctionBuilder<'_>, y: Value, x: Value) 
 /// # Design Rationale
 /// **Why polynomial**: Fast convergent series for |x| ≤ 1,
 /// with reduction x -> 1/x for |x| > 1.
-fn emit_atan_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_atan_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let half_pi = builder.ins().f64const(std::f64::consts::FRAC_PI_2);
     let neg_half_pi = builder.ins().f64const(-std::f64::consts::FRAC_PI_2);
@@ -488,7 +488,7 @@ fn emit_atan_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// # Design Rationale
 /// **Why exponential form**: More numerically stable than series expansion,
 /// handles full range correctly with proper overflow handling.
-pub fn emit_sinh_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_sinh_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let two = builder.ins().f64const(2.0);
     let neg_x = builder.ins().fneg(x);
     let exp_x = emit_exp_approx(builder, x);
@@ -502,7 +502,7 @@ pub fn emit_sinh_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// # Design Rationale
 /// **Why exponential form**: Direct computation from definition,
 /// always positive, handles overflow gracefully.
-pub fn emit_cosh_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_cosh_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let two = builder.ins().f64const(2.0);
     let neg_x = builder.ins().fneg(x);
     let exp_x = emit_exp_approx(builder, x);
@@ -515,7 +515,7 @@ pub fn emit_cosh_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 ///
 /// # Design Rationale
 /// **Why ratio form**: More stable than (e^2x - 1)/(e^2x + 1) for small x.
-pub fn emit_tanh_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_tanh_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // For numerical stability, use (e^2x - 1)/(e^2x + 1) form
     let two_x = builder.ins().fadd(x, x);
     let exp_2x = emit_exp_approx(builder, two_x);
@@ -542,7 +542,7 @@ pub fn emit_tanh_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// 1. For integer values 1-12: Return precomputed log-factorial
 /// 2. For x ≥ 12: Apply Stirling's approximation directly
 /// 3. For 1 < x < 12: Use recurrence to shift to x ≥ 12, then apply Stirling's
-pub fn emit_log_gamma_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_log_gamma_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Constants
     let zero = builder.ins().f64const(0.0);
     let one = builder.ins().f64const(1.0);
@@ -611,7 +611,7 @@ pub fn emit_log_gamma_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Val
 /// Emit Stirling's approximation for log-gamma function.
 ///
 /// Only use this for x ≥ 12 for best accuracy.
-fn emit_stirling_log_gamma(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_stirling_log_gamma(builder: &mut FunctionBuilder, x: Value) -> Value {
     let half = builder.ins().f64const(0.5);
     let one = builder.ins().f64const(1.0);
 
@@ -652,7 +652,7 @@ fn emit_stirling_log_gamma(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 ///
 /// This shifts x into the range where Stirling's approximation is accurate (x ≥ 12),
 /// then applies the correction: log(Γ(x)) = log(Γ(x+n)) - log(x) - log(x+1) - ... - log(x+n-1)
-fn emit_gamma_recurrence(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_gamma_recurrence(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let twelve = builder.ins().f64const(12.0);
 
@@ -742,7 +742,7 @@ fn emit_gamma_recurrence(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// - **Compilation time vs runtime**: Unrolled rational approximations increase
 ///   compile time but eliminate runtime polynomial evaluation overhead
 #[allow(clippy::while_float)] // Mathematical iteration with convergence guarantee
-pub fn emit_digamma_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_digamma_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let zero = builder.ins().f64const(0.0);
     let neg_one = builder.ins().f64const(-1.0);
 
@@ -770,7 +770,7 @@ pub fn emit_digamma_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 /// **Why reflection formula**: Digamma has poles at non-positive integers but can be
 /// analytically continued to negative reals using π/tan(π*remainder) reflection.
 /// This avoids numerical issues near poles while maintaining mathematical correctness.
-fn emit_digamma_reflection(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_reflection(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let half = builder.ins().f64const(0.5);
     let pi = builder.ins().f64const(std::f64::consts::PI);
@@ -804,7 +804,7 @@ fn emit_digamma_reflection(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 }
 
 /// Emit digamma for positive arguments using Boost Math algorithm.
-fn emit_digamma_positive(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_positive(builder: &mut FunctionBuilder, x: Value) -> Value {
     let two = builder.ins().f64const(2.0);
     let ten = builder.ins().f64const(10.0);
 
@@ -837,7 +837,7 @@ fn emit_digamma_positive(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 }
 
 /// Emit asymptotic expansion for digamma when x >= 10.
-fn emit_digamma_asymptotic(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_asymptotic(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let half = builder.ins().f64const(0.5);
 
@@ -875,7 +875,7 @@ fn emit_digamma_asymptotic(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 }
 
 /// Emit digamma for positive integers using exact formula.
-fn emit_digamma_integer(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_integer(builder: &mut FunctionBuilder, x: Value) -> Value {
     let euler_gamma = builder.ins().f64const(0.577_215_664_901_532_9);
     let one = builder.ins().f64const(1.0);
 
@@ -897,7 +897,7 @@ fn emit_digamma_integer(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// Emit digamma for small positive integers (n ≤ 10).
 #[allow(clippy::arithmetic_side_effects)] // Loop index is bounded by array length
 #[allow(clippy::indexing_slicing)] // Array bounds are guaranteed by loop construction
-fn emit_digamma_small_integer(builder: &mut FunctionBuilder<'_>, x: Value, _euler_gamma: Value) -> Value {
+fn emit_digamma_small_integer(builder: &mut FunctionBuilder, x: Value, _euler_gamma: Value) -> Value {
     // Precomputed values for small integers: ψ(n) = -γ + H_{n-1}
     let values = [
         -0.577_215_664_901_532_9, // ψ(1) = -γ
@@ -927,7 +927,7 @@ fn emit_digamma_small_integer(builder: &mut FunctionBuilder<'_>, x: Value, _eule
 }
 
 /// Emit digamma for half-integers using exact formula.
-fn emit_digamma_half_integer(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_half_integer(builder: &mut FunctionBuilder, x: Value) -> Value {
     let euler_gamma = builder.ins().f64const(0.577_215_664_901_532_9);
     let two_ln_2 = builder.ins().f64const(2.0 * std::f64::consts::LN_2);
     let half = builder.ins().f64const(0.5);
@@ -944,7 +944,7 @@ fn emit_digamma_half_integer(builder: &mut FunctionBuilder<'_>, x: Value) -> Val
 }
 
 /// Emit digamma using recurrence to reduce to [1,2] interval.
-fn emit_digamma_recurrence(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_recurrence(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let two = builder.ins().f64const(2.0);
 
@@ -971,7 +971,7 @@ fn emit_digamma_recurrence(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 }
 
 /// Emit high-precision rational approximation for digamma on [1,2].
-fn emit_digamma_1_2(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_digamma_1_2(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
 
     // High-precision representation of the digamma root (from Boost Math)
@@ -1030,7 +1030,7 @@ fn emit_digamma_1_2(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// **Why inline coefficient embedding**: Avoids runtime coefficient lookup overhead
 /// and enables Cranelift to optimize coefficient loading during JIT compilation.
 #[allow(clippy::indexing_slicing)] // Empty check ensures safe indexing
-fn emit_evaluate_polynomial(builder: &mut FunctionBuilder<'_>, coeffs: &[f64], x: Value) -> Value {
+fn emit_evaluate_polynomial(builder: &mut FunctionBuilder, coeffs: &[f64], x: Value) -> Value {
     if coeffs.is_empty() {
         return builder.ins().f64const(0.0);
     }
@@ -1059,7 +1059,7 @@ fn emit_evaluate_polynomial(builder: &mut FunctionBuilder<'_>, coeffs: &[f64], x
 /// if x < -37:    return exp(x)         // exp(x) << 1, so log(1+exp(x)) ≈ exp(x)
 /// else:          return log1p(exp(x))  // Use log1p for numerical stability
 /// ```
-pub fn emit_log1p_exp(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_log1p_exp(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Constants for numerical stability thresholds
     let twenty = builder.ins().f64const(20.0);
     let neg_thirtyseven = builder.ins().f64const(-37.0);
@@ -1083,7 +1083,7 @@ pub fn emit_log1p_exp(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 ///
 /// More accurate than log(1 + x) for small x, essential for `log1p_exp`.
 /// Uses Taylor series for |x| < 0.5, direct computation otherwise.
-pub fn emit_log1p(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_log1p(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let half = builder.ins().f64const(0.5);
 
@@ -1129,7 +1129,7 @@ pub fn emit_log1p(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 /// Used for transforming probability parameters to unconstrained space.
 /// Handles edge cases near 0 and 1 gracefully.
 #[allow(dead_code)]
-pub fn emit_logit(builder: &mut FunctionBuilder<'_>, p: Value) -> Value {
+pub fn emit_logit(builder: &mut FunctionBuilder, p: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let one_minus_p = builder.ins().fsub(one, p);
     let ratio = builder.ins().fdiv(p, one_minus_p);
@@ -1141,7 +1141,7 @@ pub fn emit_logit(builder: &mut FunctionBuilder<'_>, p: Value) -> Value {
 /// Uses `log1p_exp` to avoid numerical issues with large |x|.
 /// Much more stable than naive 1/(1+exp(-x)) computation.
 #[allow(dead_code)]
-pub fn emit_inv_logit(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_inv_logit(builder: &mut FunctionBuilder, x: Value) -> Value {
     let neg_x = builder.ins().fneg(x);
     let log1p_exp_neg_x = emit_log1p_exp(builder, neg_x);
     let neg_log1p_exp = builder.ins().fneg(log1p_exp_neg_x);
@@ -1180,7 +1180,7 @@ pub fn emit_inv_logit(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
 ///   unified approximation to achieve required precision with minimal computation
 /// - **Code size vs accuracy**: Direct coefficient embedding increases binary size
 ///   but eliminates runtime coefficient computation and lookup overhead
-pub fn emit_trigamma_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+pub fn emit_trigamma_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let zero = builder.ins().f64const(0.0);
     let one = builder.ins().f64const(1.0);
 
@@ -1214,7 +1214,7 @@ pub fn emit_trigamma_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Valu
 }
 
 /// Emit trigamma for positive arguments with recurrence handling.
-fn emit_trigamma_positive_main(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_trigamma_positive_main(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
 
     // Handle x < 1 using recurrence relation: ψ'(x) = ψ'(x+1) + 1/x²
@@ -1232,7 +1232,7 @@ fn emit_trigamma_positive_main(builder: &mut FunctionBuilder<'_>, x: Value) -> V
 }
 
 /// Trigamma for x >= 1 using Boost Math's precision-optimized rational approximations.
-fn emit_trigamma_positive_ge_1(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_trigamma_positive_ge_1(builder: &mut FunctionBuilder, x: Value) -> Value {
     let two = builder.ins().f64const(2.0);
     let four = builder.ins().f64const(4.0);
 
@@ -1255,7 +1255,7 @@ fn emit_trigamma_positive_ge_1(builder: &mut FunctionBuilder<'_>, x: Value) -> V
 
 /// Trigamma for [1,2] range using Boost Math coefficients.
 #[allow(clippy::arithmetic_side_effects)] // Array indexing is bounds-checked by construction
-fn emit_trigamma_range_1_2(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_trigamma_range_1_2(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Offset and coefficients from Boost Math (Max error: 3.736e-017)
     let offset = builder.ins().f64const(2.109_325_408_935_547);
 
@@ -1290,7 +1290,7 @@ fn emit_trigamma_range_1_2(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 
 /// Trigamma for (2,4] range using Boost Math coefficients.
 #[allow(clippy::arithmetic_side_effects)] // Array indexing is bounds-checked by construction
-fn emit_trigamma_range_2_4(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_trigamma_range_2_4(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
 
     // Coefficients from Boost Math (Max error: 1.159e-017)
@@ -1323,7 +1323,7 @@ fn emit_trigamma_range_2_4(builder: &mut FunctionBuilder<'_>, x: Value) -> Value
 
 /// Trigamma for (4,∞) range using Boost Math coefficients.
 #[allow(clippy::arithmetic_side_effects)] // Array indexing is bounds-checked by construction
-fn emit_trigamma_range_large(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
+fn emit_trigamma_range_large(builder: &mut FunctionBuilder, x: Value) -> Value {
     let one = builder.ins().f64const(1.0);
 
     // Coefficients from Boost Math (Max error: 6.896e-018)

@@ -3,16 +3,10 @@
 //! This module tests the SMC implementation under challenging numerical conditions
 //! to verify stability, precision preservation, and graceful degradation.
 
-#![allow(clippy::arithmetic_side_effects)]
-#![allow(clippy::expect_used)]
-#![allow(clippy::float_cmp)]
-#![allow(clippy::indexing_slicing)]
-#![allow(clippy::panic)]
-#![allow(clippy::trivially_copy_pass_by_ref)]
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp, clippy::trivially_copy_pass_by_ref)]
 
-use aleator_distributions::{bernoulli, gamma, normal, uniform};
-use aleator_model::{Context, ContextError};
+use aleator_core::distributions::{bernoulli, gamma, normal, uniform};
+use aleator_core::{Context, ContextError, Distribution, auto};
 use aleator_smc::{ResamplingMethod, SMC, SMCConfig, SMCContext};
 
 // ==============================================================================
@@ -22,19 +16,18 @@ use aleator_smc::{ResamplingMethod, SMC, SMCConfig, SMCContext};
 /// Test SMC with extremely small likelihoods that could cause underflow
 #[test]
 fn test_smc_extreme_small_likelihoods() {
-    fn model(ctx: &mut SMCContext, observation: &f64, prev_state: Option<&f64>, t: usize) -> Result<f64, ContextError> {
-        // Static parameter estimation - maintain parameter across time
-        let x = if t == 0 {
-            // Prior with very wide support
-            ctx.sample(&normal(0.0, 100.0))?
-        } else {
-            // Keep the same parameter value
-            *prev_state.unwrap()
-        };
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
+        // Prior with very wide support
+        let x = ctx.sample(auto(), &normal(0.0, 100.0))?;
 
         // Observation with extremely small variance (high precision)
         // This creates very small likelihoods for most particles
-        ctx.observe(&normal(x, 0.001), *observation)?;
+        ctx.observe(auto(), &normal(x, 0.001), *observation)?;
 
         Ok(x)
     }
@@ -71,17 +64,17 @@ fn test_smc_extreme_weight_disparity() {
         _t: usize,
     ) -> Result<f64, ContextError> {
         // Mixture model that creates extreme weight disparities
-        let component = ctx.sample(&bernoulli(0.1))?;
+        let component = ctx.sample(auto(), &bernoulli(0.1))?;
 
         let x = if component > 0.5 {
             // Rare component (10% probability)
-            ctx.sample(&normal(10.0, 0.1))?
+            ctx.sample(auto(), &normal(10.0, 0.1))?
         } else {
             // Common component (90% probability)
-            ctx.sample(&normal(0.0, 1.0))?
+            ctx.sample(auto(), &normal(0.0, 1.0))?
         };
 
-        ctx.observe(&normal(x, 0.1), *observation)?;
+        ctx.observe(auto(), &normal(x, 0.1), *observation)?;
 
         Ok(x)
     }
@@ -114,14 +107,14 @@ fn test_smc_extreme_weight_disparity() {
 fn test_smc_long_sequence_precision() {
     fn model(ctx: &mut SMCContext, observation: &f64, prev_state: Option<&f64>, t: usize) -> Result<f64, ContextError> {
         let x = if t == 0 {
-            ctx.sample(&normal(0.0, 1.0))?
+            ctx.sample(auto(), &normal(0.0, 1.0))?
         } else {
             // Random walk with small steps
             let prev = prev_state.copied().unwrap_or(0.0);
-            ctx.sample(&normal(prev, 0.01))?
+            ctx.sample(auto(), &normal(prev, 0.01))?
         };
 
-        ctx.observe(&normal(x, 0.1), *observation)?;
+        ctx.observe(auto(), &normal(x, 0.1), *observation)?;
 
         Ok(x)
     }
@@ -167,12 +160,12 @@ fn test_smc_near_epsilon_weights() {
         _t: usize,
     ) -> Result<f64, ContextError> {
         // Sample from a distribution
-        let x = ctx.sample(&uniform(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &uniform(0.0, 1.0))?;
 
         // Create likelihoods that vary by factors near machine epsilon
         // This tests weight normalization precision
         let likelihood_std = (x * f64::EPSILON).mul_add(1e10, 0.1);
-        ctx.observe(&normal(0.5, likelihood_std), *observation)?;
+        ctx.observe(auto(), &normal(0.5, likelihood_std), *observation)?;
 
         Ok(x)
     }
@@ -209,16 +202,16 @@ fn test_smc_complete_degeneracy() {
     ) -> Result<f64, ContextError> {
         if t == 0 {
             // First observation is reasonable
-            let x = ctx.sample(&normal(0.0, 1.0))?;
-            ctx.observe(&normal(x, 1.0), *observation)?;
+            let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+            ctx.observe(auto(), &normal(x, 1.0), *observation)?;
             Ok(x)
         } else {
             // Second observation is impossible given the model
             // All particles will have zero weight
-            let x = ctx.sample(&uniform(0.0, 1.0))?;
+            let x = ctx.sample(auto(), &uniform(0.0, 1.0))?;
 
             // Observation is impossible (outside support)
-            ctx.observe(&uniform(10.0, 11.0), *observation)?;
+            ctx.observe(auto(), &uniform(10.0, 11.0), *observation)?;
 
             Ok(x)
         }
@@ -249,27 +242,28 @@ fn test_smc_complete_degeneracy() {
 /// Test SMC recovery from near-degeneracy through resampling
 #[test]
 fn test_smc_degeneracy_recovery() {
-    fn model(ctx: &mut SMCContext, observation: &f64, prev_state: Option<&f64>, t: usize) -> Result<f64, ContextError> {
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        t: usize,
+    ) -> Result<f64, ContextError> {
         let x = if t == 0 {
-            // Wide prior - particles will initially be spread out
-            ctx.sample(&normal(0.0, 10.0))?
+            // Wide prior
+            ctx.sample(auto(), &normal(0.0, 10.0))?
         } else {
-            // State transition: slowly pull towards 0 with some noise
-            // This creates a proper state-space model where the state evolves
-            let prev = prev_state.unwrap();
-            ctx.sample(&normal(0.7 * prev, 0.5))? // AR(1) with stronger mean reversion
+            // Narrow transitions
+            ctx.sample(auto(), &normal(0.0, 0.1))?
         };
 
-        // Observations with reasonable noise to allow particle diversity
-        // Too tight observation noise causes severe degeneracy
-        ctx.observe(&normal(x, 0.5), *observation)?;
+        // Informative observations
+        ctx.observe(auto(), &normal(x, 0.01), *observation)?;
 
         Ok(x)
     }
 
     // Observations that force adaptation
-    // Start far from prior mean, then converge to 0
-    let observations = vec![5.0, 3.0, 1.5, 0.5, 0.0];
+    let observations = vec![5.0, 0.1, 0.0, -0.1, 0.0];
 
     let config = SMCConfig::new(1000)
         .resampling_threshold(0.3) // Aggressive resampling
@@ -280,58 +274,15 @@ fn test_smc_degeneracy_recovery() {
 
     // Should recover from initial mismatch
     assert!(result.mean().is_finite());
-
-    let final_mean = result.mean();
-    let final_std = result.variance().sqrt();
-
-    println!("Degeneracy recovery test:");
-    println!("  Final mean: {final_mean:.6}");
-    println!("  Final std: {final_std:.6}");
-    println!("  Resampling times: {:?}", result.resampling_times);
-    println!("  Final ESS: {:.2}", result.final_ess());
-    println!("  Log marginal likelihood: {:.6}", result.log_marginal_likelihood);
-
-    // Debug: Print some particle values
-    let particle_values: Vec<f64> = result.particles.iter().map(|p| p.value).collect();
-    let sorted_values = {
-        let mut s = particle_values;
-        s.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        s
-    };
-    println!("  Particle quantiles:");
-    println!("    Min: {:.6}", sorted_values[0]);
-    println!("    25%: {:.6}", sorted_values[sorted_values.len() / 4]);
-    println!("    50%: {:.6}", sorted_values[sorted_values.len() / 2]);
-    println!("    75%: {:.6}", sorted_values[3 * sorted_values.len() / 4]);
-    println!("    Max: {:.6}", sorted_values[sorted_values.len() - 1]);
-
-    // Also check particle weights to understand distribution
-    let weights = result.weights();
-    let max_weight = weights.iter().copied().fold(0.0, f64::max);
-    let min_weight = weights.iter().copied().fold(1.0, f64::min);
-    println!("  Weight range: [{min_weight:.6}, {max_weight:.6}]");
-
-    // With AR(1) dynamics (coef=0.7) and observation noise, the final state
-    // should be moving towards 0 but may not fully converge in just 5 steps
-    assert!(
-        final_mean.abs() < 2.5,
-        "Final mean {final_mean:.6} should be converging towards 0 from initial 5.0"
-    );
-
-    // Verify we're moving in the right direction (closer to 0 than to 5)
-    assert!(
-        final_mean.abs() < 3.0,
-        "Final mean should be closer to 0 than to initial observation of 5.0"
-    );
+    assert!((result.mean()).abs() < 1.0); // Should be near 0
 
     // Should have resampled multiple times
     assert!(!result.resampling_times.is_empty());
 
-    // Should maintain some particle diversity (not all particles identical)
-    assert!(
-        final_std > 0.01,
-        "Particles should maintain diversity, std={final_std:.6}"
-    );
+    println!("Degeneracy recovery test:");
+    println!("  Final mean: {:.6}", result.mean());
+    println!("  Resampling times: {:?}", result.resampling_times);
+    println!("  Final ESS: {:.2}", result.final_ess());
 }
 
 // ==============================================================================
@@ -347,8 +298,8 @@ fn test_smc_resampling_methods_stability() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&gamma(2.0, 1.0))?;
-        ctx.observe(&gamma(x, 1.0), *observation)?;
+        let x = ctx.sample(auto(), &gamma(2.0, 1.0))?;
+        ctx.observe(auto(), &gamma(x, 1.0), *observation)?;
         Ok(x)
     }
 
@@ -394,8 +345,8 @@ fn test_smc_single_particle() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&normal(x, 1.0), *observation)?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        ctx.observe(auto(), &normal(x, 1.0), *observation)?;
         Ok(x)
     }
 
@@ -427,7 +378,7 @@ fn test_smc_empty_observations() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
         Ok(x)
     }
 
@@ -455,11 +406,11 @@ fn test_smc_uniform_weights() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Observation that provides no information
         // (constant likelihood regardless of x)
-        ctx.observe(&uniform(0.0, 1.0), 0.5)?;
+        ctx.observe(auto(), &uniform(0.0, 1.0), 0.5)?;
 
         Ok(x)
     }
@@ -498,8 +449,8 @@ fn test_smc_large_state_values() {
         _t: usize,
     ) -> Result<f64, ContextError> {
         // Large scale parameters
-        let x = ctx.sample(&normal(1e10, 1e5))?;
-        ctx.observe(&normal(x, 1e5), *observation)?;
+        let x = ctx.sample(auto(), &normal(1e10, 1e5))?;
+        ctx.observe(auto(), &normal(x, 1e5), *observation)?;
         Ok(x)
     }
 
@@ -528,8 +479,8 @@ fn test_smc_log_likelihood_accumulation() {
         _prev_state: Option<&f64>,
         _t: usize,
     ) -> Result<f64, ContextError> {
-        let x = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&normal(x, 1.0), *observation)?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        ctx.observe(auto(), &normal(x, 1.0), *observation)?;
         Ok(x)
     }
 

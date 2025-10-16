@@ -16,7 +16,7 @@
 
 use aleator::auto_indexed;
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator_distributions::{bernoulli, beta};
+use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;

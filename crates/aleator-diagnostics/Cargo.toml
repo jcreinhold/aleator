@@ -14,7 +14,7 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-math = { workspace = true }
+aleator-linalg = { workspace = true }
 fastrand = { workspace = true }
 tracing = { workspace = true }
 

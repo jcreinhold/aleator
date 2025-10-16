@@ -35,12 +35,9 @@
 #   free-threaded Python builds (Python 3.13t)
 
 [package]
-authors.workspace = true
-categories = ["probabilistic-programming", "python"]
+authors = ["Aleator Team"]
 description = "Python bindings for Aleator probabilistic programming library"
-documentation = "https://docs.rs/aleator-py"
 edition.workspace = true
-keywords = ["math", "probabilistic", "probability", "python", "statistics"]
 license.workspace = true
 name = "aleator-py"
 repository.workspace = true
@@ -56,10 +53,7 @@ name = "aleator"
 [dependencies]
 # Disable SIMD on ARM64 to avoid illegal instruction errors
 aleator = { workspace = true }
-aleator-distributions = { workspace = true }
-aleator-math = { workspace = true }
-aleator-model = { workspace = true }
-aleator-nuts = { workspace = true }
+aleator-core = { workspace = true }
 numpy = "0.25"
 # PyO3 configuration:
 # - abi3-py313: Use Python stable ABI for forward compatibility

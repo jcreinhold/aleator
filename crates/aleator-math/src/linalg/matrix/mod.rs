@@ -14,8 +14,10 @@
 
 pub mod large_covariance;
 pub mod small_covariance;
+pub mod view;
 
 use crate::linalg::error::LinalgError;
+use crate::linalg::ops::{add_diagonal, solve_triangular};
 use crate::linalg::vector::ParameterVector;
 use crate::linalg::workspace::Workspace;
 use std::fmt;
@@ -23,6 +25,7 @@ use tracing::instrument;
 
 pub use self::large_covariance::LargeCovariance;
 pub use self::small_covariance::{SmallCovariance, packed_index};
+pub use self::view::CovarianceMatrixView;
 
 /// Unified covariance matrix interface.
 ///
@@ -142,13 +145,7 @@ impl CovarianceMatrix {
                 c.cholesky_valid = false;
             }
             Self::Large(c) => {
-                // Add regularization to diagonal elements
-                for i in 0..c.dim {
-                    let idx = i * c.dim + i;
-                    if let Some(elem) = c.data.get_mut(idx) {
-                        *elem += epsilon;
-                    }
-                }
+                add_diagonal(&mut c.data, epsilon, c.dim);
                 c.cholesky_valid = false;
             }
         }
@@ -371,27 +368,12 @@ impl CovarianceMatrix {
                 let y = &mut workspace.vec1[..dim];
                 let x = &mut workspace.vec2[..dim];
 
+                // Use SIMD-optimized triangular solve
                 // Forward substitution: L * y = v
-                for i in 0..dim {
-                    let mut sum = v[i];
-                    for j in 0..i {
-                        let idx = i * dim + j;
-                        sum -= chol[idx] * y[j];
-                    }
-                    let idx_diag = i * dim + i;
-                    y[i] = sum / chol[idx_diag];
-                }
+                solve_triangular(chol, v, y, dim, true);
 
                 // Backward substitution: L^T * x = y
-                for i in (0..dim).rev() {
-                    let mut sum = y[i];
-                    for j in (i + 1)..dim {
-                        let idx = j * dim + i; // Transpose index
-                        sum -= chol[idx] * x[j];
-                    }
-                    let idx_diag = i * dim + i;
-                    x[i] = sum / chol[idx_diag];
-                }
+                solve_triangular(chol, y, x, dim, false);
 
                 Ok(x.to_vec())
             }
@@ -639,53 +621,6 @@ impl CovarianceMatrix {
             Self::Small(c) => c.cholesky_factor(),
             Self::Large(c) => c.cholesky_factor(),
         }
-    }
-
-    /// Apply Cholesky factor to a vector: compute L * v where L is lower triangular.
-    ///
-    /// This is a general linear algebra operation used by sampling algorithms
-    /// to transform standard normal vectors into samples from multivariate distributions.
-    ///
-    /// # Errors
-    ///
-    /// Returns `LinalgError::DecompositionFailed` if Cholesky decomposition fails.
-    pub fn apply_cholesky(&mut self, v: &[f64]) -> Result<Vec<f64>, LinalgError> {
-        let dim = self.dim();
-        debug_assert_eq!(v.len(), dim, "Vector dimension mismatch");
-
-        let mut result = vec![0.0; dim];
-        self.apply_cholesky_mut(v, &mut result)?;
-        Ok(result)
-    }
-
-    /// Apply Cholesky factor in-place for performance.
-    ///
-    /// Computes result = L * v where L is the lower triangular Cholesky factor.
-    /// This version avoids allocation by writing to a pre-allocated buffer.
-    ///
-    /// # Errors
-    ///
-    /// Returns `LinalgError::DecompositionFailed` if Cholesky decomposition fails.
-    pub fn apply_cholesky_mut(&mut self, v: &[f64], result: &mut [f64]) -> Result<(), LinalgError> {
-        let dim = self.dim();
-        debug_assert_eq!(v.len(), dim, "Input vector dimension mismatch");
-        debug_assert_eq!(result.len(), dim, "Output vector dimension mismatch");
-
-        // Determine matrix type before borrowing
-        let is_small = matches!(self, Self::Small(_));
-
-        // Get Cholesky factor
-        let chol = self.cholesky_factor()?;
-
-        if is_small {
-            // Use the existing apply_lower_triangular_packed function
-            crate::linalg::cholesky::apply_lower_triangular_packed(chol, v, result, dim);
-        } else {
-            // Use the existing apply_lower_triangular function
-            crate::linalg::cholesky::apply_lower_triangular(chol, v, result, dim);
-        }
-
-        Ok(())
     }
 
     /// Get raw data slice.

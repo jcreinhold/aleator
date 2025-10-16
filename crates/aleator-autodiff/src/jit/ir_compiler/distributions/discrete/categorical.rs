@@ -18,7 +18,7 @@ impl Categorical {
     /// Log PMF: `log(p_k)` where k is the observed category
     /// For simplicity, we assume x encodes the index and params contains probabilities
     #[allow(clippy::branches_sharing_code)]
-    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, _x: Value, probs: &[Value]) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder, _x: Value, probs: &[Value]) -> Value {
         // In a real implementation, we'd index into the probability array
         // For now, we'll use a simplified version that assumes single probability
         if probs.len() == 1 {
@@ -37,7 +37,7 @@ impl Categorical {
     ///
     /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂p_0`, ∂`log_pmf/∂p_1`, ...)
     /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
-    pub fn partials(builder: &mut FunctionBuilder<'_>, _x: Value, probs: &[Value]) -> (Value, Vec<Value>) {
+    pub fn partials(builder: &mut FunctionBuilder, _x: Value, probs: &[Value]) -> (Value, Vec<Value>) {
         let zero = builder.ins().f64const(0.0);
         let one = builder.ins().f64const(1.0);
 
@@ -61,18 +61,18 @@ impl Categorical {
 impl IRDistribution for Categorical {
     type Family = CategoricalFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         // params contains the probabilities for each category
         Self::log_pdf(builder, x, params)
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
         let (dx, dparams) = Self::partials(builder, x, params);
         DistributionPartials { dx, dparams }
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder<'_>,
+        builder: &mut FunctionBuilder,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

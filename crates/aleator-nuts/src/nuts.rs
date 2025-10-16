@@ -10,8 +10,8 @@ use crate::{
     trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
 use aleator_autodiff::GradientContext;
-use aleator_math::ParameterVector;
-use aleator_model::Program;
+use aleator_core::Program;
+use aleator_linalg::ParameterVector;
 use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
@@ -293,7 +293,7 @@ mod tests {
     use super::*;
     use aleator_autodiff::api::distributions::normal;
     use aleator_autodiff::api::values::TrackedValue;
-    use aleator_model::ContextError;
+    use aleator_core::ContextError;
 
     #[derive(Clone)]
     #[allow(dead_code)]
@@ -303,8 +303,8 @@ mod tests {
         type Output = TrackedValue;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
-            let mu = ctx.sample(&normal(0.0, 1.0))?;
-            ctx.observe(&normal(mu, 1.0), 2.0)?;
+            let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
+            ctx.observe("x", &normal(mu, 1.0), 2.0)?;
             Ok(mu)
         }
     }

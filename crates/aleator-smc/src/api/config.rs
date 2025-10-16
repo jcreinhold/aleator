@@ -367,7 +367,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "Resampling threshold must be in (0, 1]")]
     fn test_invalid_threshold_panics() {
-        drop(SMCConfig::default().resampling_threshold(0.0));
+        let _ = SMCConfig::default().resampling_threshold(0.0);
     }
 
     #[test]

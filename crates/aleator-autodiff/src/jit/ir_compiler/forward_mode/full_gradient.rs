@@ -27,7 +27,7 @@ use crate::jit::native_bridge::NativeFunctionIds;
 /// 3. Stores constrained parameter values in the constrained output array
 /// 4. Returns the log probability (including Jacobian adjustments)
 pub fn emit_forward_mode_full_gradient(
-    builder: &mut FunctionBuilder<'_>,
+    builder: &mut FunctionBuilder,
     graph: &Graph,
     params_ptr: Value,
     grad_ptr: Value,
@@ -91,7 +91,7 @@ pub fn emit_forward_mode_full_gradient(
 /// This is called once during the first directional derivative computation
 /// to store the constrained values for all parameters.
 fn emit_constrained_params_storage(
-    builder: &mut FunctionBuilder<'_>,
+    builder: &mut FunctionBuilder,
     graph: &Graph,
     params_ptr: Value,
     constrained_ptr: Value,

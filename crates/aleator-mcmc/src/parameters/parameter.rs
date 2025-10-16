@@ -3,9 +3,9 @@
 //! This module provides parameter state tracking and intelligent initialization
 //! for Random Scan Metropolis-Hastings and adaptive algorithms.
 
+use crate::distributions::compact::CompactDistribution;
 use crate::parameters::types::SampleSite;
-use crate::proposals::{is_discrete_tractable, normal_std};
-use aleator_address::Address;
+use aleator_core::Address;
 use tracing::{debug, trace};
 
 /// Simple parameter state for Random Walk Metropolis-Hastings.
@@ -59,6 +59,8 @@ impl ParameterState {
 pub struct ParameterInfo {
     /// Address of this parameter in the trace
     pub address: Address,
+    /// Compact distribution for proposals (24 bytes, cache-friendly)
+    pub distribution: CompactDistribution,
     /// Step size for proposals (fixed after intelligent initialization)
     pub step_size: f64,
     /// Number of accepted proposals (for diagnostics)
@@ -91,7 +93,7 @@ impl ParameterInfo {
             "Normal" => {
                 // For Normal(μ, σ), scale by σ if it's reasonable
                 // This adapts to the distribution's natural scale while respecting user preference
-                if let Some(std) = normal_std(&site.distribution) {
+                if let Some(std) = site.distribution.normal_std() {
                     // Use geometric mean of user's step size and σ/4 for balance
                     let intelligent_suggestion = std / 4.0;
                     let combined = (base_step_size * intelligent_suggestion).sqrt();
@@ -125,7 +127,7 @@ impl ParameterInfo {
         debug!(
             address = %site.address,
             distribution = site.distribution.type_name(),
-            is_discrete_tractable = is_discrete_tractable(&site.distribution),
+            is_discrete_tractable = site.distribution.is_discrete_tractable(),
             step_size = step_size,
             target_accept = target_accept,
             "Creating ParameterInfo with intelligent initialization"
@@ -133,6 +135,7 @@ impl ParameterInfo {
 
         Self {
             address: site.address,
+            distribution: site.distribution,
             step_size,
             accepts: 0,
             proposals: 0,
@@ -166,25 +169,12 @@ impl ParameterInfo {
 
         let rate = self.acceptance_rate();
 
-        // More aggressive adaptation for better convergence
-        // Use larger adjustments when far from target, smaller when close
-        let distance_from_target = (rate - self.state.target_accept).abs();
-        let adjustment_rate = if distance_from_target > 0.2 {
-            // Far from target: aggressive 10% adjustments
-            if rate < self.state.target_accept {
-                0.9 // Decrease step size → higher acceptance
-            } else {
-                1.1 // Increase step size → lower acceptance
-            }
-        } else if distance_from_target > 0.1 {
-            // Moderate distance: 5% adjustments
-            if rate < self.state.target_accept { 0.95 } else { 1.05 }
+        // Simple multiplicative rule: increase if too high, decrease if too low
+        if rate < self.state.target_accept {
+            self.step_size *= 0.95; // Decrease step size → higher acceptance
         } else {
-            // Close to target: fine-tune with 2% adjustments
-            if rate < self.state.target_accept { 0.98 } else { 1.02 }
-        };
-
-        self.step_size *= adjustment_rate;
+            self.step_size *= 1.05; // Increase step size → lower acceptance
+        }
 
         // Conservative bounds to prevent extreme values
         self.step_size = self.step_size.clamp(

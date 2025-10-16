@@ -9,7 +9,7 @@
 
 use aleator::metropolis_hastings::MCMCContext;
 use aleator::{auto, auto_indexed};
-use aleator_distributions::{bernoulli, beta};
+use aleator_core::distributions::{bernoulli, beta};
 use pprof::ProfilerGuardBuilder;
 use std::collections::HashSet;
 use std::fs::File;
@@ -38,7 +38,7 @@ fn run_workload(iterations: u32) {
         .with_samples(iterations as usize)
         .with_seed(Some(42));
 
-    drop(mcmc.sample(model, config));
+    let _ = mcmc.sample(model, config);
 }
 
 /// Measure baseline performance without profiling

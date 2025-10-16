@@ -9,68 +9,49 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{half_cauchy, sampling::new_rng_seeded};
+use aleator_distributions::{Distribution, half_cauchy, sampling::new_rng_seeded};
 use approx::assert_relative_eq;
 
-/// Test basic `HalfCauchy` creation
+/// Test basic `HalfCauchy` creation and parameter access
 #[test]
 fn test_half_cauchy_creation() {
-    let _hc = half_cauchy(2.0);
-    // Test passes if creation doesn't panic
+    let hc = half_cauchy(2.0);
+    assert_relative_eq!(hc.scale(), 2.0);
 }
 
-/// Test that `HalfCauchy` can be created with any parameters (no validation at construction)
+/// Test that `HalfCauchy` panics with invalid parameters
 #[test]
+#[should_panic(expected = "Invalid HalfCauchy distribution parameters")]
 fn test_half_cauchy_invalid_scale() {
-    let _hc = half_cauchy(0.0); // Doesn't panic at construction
-    // Validation happens during sampling/log_prob evaluation
+    let _ = half_cauchy(0.0);
 }
 
 #[test]
+#[should_panic(expected = "Invalid HalfCauchy distribution parameters")]
 fn test_half_cauchy_negative_scale() {
-    let _hc = half_cauchy(-1.0); // Doesn't panic at construction  
-    // Validation happens during sampling/log_prob evaluation
+    let _ = half_cauchy(-1.0);
 }
 
-/// Test `HalfCauchy` median through empirical sampling
+/// Test `HalfCauchy` median calculation
 #[test]
 fn test_half_cauchy_median() {
     let hc = half_cauchy(3.0);
-    let mut rng = new_rng_seeded(42);
-
-    let n = 10000;
-    let mut samples = Vec::with_capacity(n);
-    for _ in 0..n {
-        samples.push(hc.sample(&mut rng));
-    }
-    samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
-
-    let empirical_median = samples[n / 2];
-    // Median should be approximately equal to scale parameter
-    assert_relative_eq!(empirical_median, 3.0, epsilon = 0.2);
+    assert_relative_eq!(hc.median(), 3.0); // Median equals scale parameter
 }
 
-/// Test `HalfCauchy` mode through log probability
+/// Test `HalfCauchy` mode calculation
 #[test]
 fn test_half_cauchy_mode() {
     let hc = half_cauchy(2.0);
-
-    // Mode is at x=0, so log_prob(0) should be higher than other values
-    let log_prob_at_zero = hc.log_prob(0.0);
-    let log_prob_at_one = hc.log_prob(1.0);
-    let log_prob_at_two = hc.log_prob(2.0);
-
-    assert!(log_prob_at_zero > log_prob_at_one);
-    assert!(log_prob_at_one > log_prob_at_two);
+    assert_relative_eq!(hc.mode(), 0.0); // Mode is always 0
 }
 
-/// Test that mean and variance don't exist for `HalfCauchy` (theoretical property)
+/// Test that mean and variance don't exist for `HalfCauchy`
 #[test]
 fn test_half_cauchy_mean_variance() {
-    let _hc = half_cauchy(1.0);
-    // This test is purely conceptual - HalfCauchy has undefined mean and variance
-    // The distribution is well-defined but heavy-tailed
-    // Test passes if creation doesn't panic
+    let hc = half_cauchy(1.0);
+    assert!(hc.mean().is_none(), "Mean should not exist for HalfCauchy");
+    assert!(hc.variance().is_none(), "Variance should not exist for HalfCauchy");
 }
 
 /// Test `HalfCauchy` sampling produces positive values
@@ -209,10 +190,15 @@ fn test_half_cauchy_inverse_transform() {
     assert_relative_eq!(proportion, 0.5, epsilon = 0.02);
 }
 
-/// Test that `type_name` returns correct metadata
+/// Test that `dist_info` returns correct metadata
 #[test]
-fn test_half_cauchy_type_name() {
+fn test_half_cauchy_dist_info() {
     let hc = half_cauchy(3.7);
+    let info = hc.dist_info();
+
+    assert_eq!(info.type_name, "HalfCauchy");
+    assert_relative_eq!(info.parameters[0], 3.7);
+    assert_eq!(info.param_count, 1);
     assert_eq!(hc.type_name(), "HalfCauchy");
 }
 

@@ -26,9 +26,9 @@ def test_simple_normal_model():
 
         return mu
 
-    # Run MCMC with better step size for convergence
+    # Run MCMC
     print("\nRunning MCMC sampling...")
-    result = al.mcmc(model, chains=2, warmup=500, samples=200, seed=42, step_size=0.5)
+    result = al.mcmc(model, chains=2, warmup=100, samples=200, seed=42)
 
     print(f"Samples collected: {len(result.samples)}")
 

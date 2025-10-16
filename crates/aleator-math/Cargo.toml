@@ -1,6 +1,6 @@
 [package]
 authors.workspace = true
-categories = ["mathematics", "science"]
+categories = ["mathematics", "no-std::no-alloc", "science"]
 description = "Mathematical operations for Aleator including linear algebra and special functions"
 documentation = "https://docs.rs/aleator-math"
 edition.workspace = true
@@ -11,11 +11,16 @@ repository.workspace = true
 version.workspace = true
 
 [dependencies]
+aleator-tracy = { workspace = true, optional = true }
+aleator-traits = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [features]
-simd = [] # Enable SIMD optimizations
+default = ["std"]
+profiling = ["dep:aleator-tracy"]
+simd = []                         # Enable SIMD optimizations
+std = ["aleator-traits/std"]
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]
 
@@ -24,18 +29,23 @@ simd = [] # Enable SIMD optimizations
 [dev-dependencies]
 approx = { workspace = true }
 criterion = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true
 
 [[bench]]
 harness = false
-name = "bench_covariance_ops"
+name = "bench_large_variant_comparison"
 
 [[bench]]
 harness = false
-name = "bench_large_variant"
+name = "bench_linalg_comprehensive"
 
 [[bench]]
 harness = false
 name = "bench_matrix_solve"
+
+[[bench]]
+harness = false
+name = "bench_simd_comparison"

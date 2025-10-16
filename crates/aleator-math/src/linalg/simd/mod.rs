@@ -3,8 +3,6 @@
 //! Provides SIMD-accelerated implementations of critical operations.
 //! Falls back to scalar implementation when SIMD is not available.
 
-#![allow(unsafe_code)] // Allow unsafe operations in SIMD module
-
 #[cfg(target_arch = "aarch64")]
 mod aarch64;
 #[cfg(target_arch = "x86_64")]
@@ -30,7 +28,7 @@ pub fn axpy_simd(a: f64, x: &[f64], b: f64, y: &mut [f64]) {
     // Scalar fallback
     #[allow(unreachable_code)]
     for i in 0..x.len() {
-        y[i] = a.mul_add(x[i], b * y[i]);
+        y[i] = a * x[i] + b * y[i];
     }
 }
 

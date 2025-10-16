@@ -12,8 +12,8 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::distribution::{bernoulli, beta, gamma, normal, uniform};
-use aleator_mcmc::prelude::*;
+use aleator_core::distributions::{bernoulli, beta, gamma, normal, uniform};
+use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use std::time::Instant;
 
 // ==============================================================================
@@ -28,18 +28,19 @@ use std::time::Instant;
 #[test]
 fn test_adaptation_stops_at_50_percent_warmup() {
     // Model with challenging geometry that requires adaptation
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Prior with very different scales
-        let mu = ctx.sample(&normal(0.0, 10.0))?;
-        let sigma = ctx.sample(&normal(0.0, 0.1))?;
+        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+        let sigma = ctx.sample("sigma", &normal(0.0, 0.1))?;
 
         // Likelihood that creates correlation
-        ctx.observe(&normal(mu + sigma, 0.1), 1.0)?;
-        ctx.observe(&normal(mu - sigma, 0.1), -1.0)?;
+        ctx.observe("obs1", &normal(mu + sigma, 0.1), 1.0)?;
+        ctx.observe("obs2", &normal(mu - sigma, 0.1), -1.0)?;
 
-        Ok(())
+        Ok(mu)
     };
 
+    let mcmc = MetropolisHastings::new(1.0).unwrap();
     let config = MCMCConfig::new()
         .with_chains(1)
         .with_warmup(1000) // 1000 warmup iterations
@@ -47,14 +48,14 @@ fn test_adaptation_stops_at_50_percent_warmup() {
         .with_seed(Some(42));
 
     // Run MCMC - adaptation should stop at iteration 500 (50% of 1000)
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // The test passes if MCMC completes successfully
     // We can verify behavior through debug logs that show:
     // 1. "Dual averaging adaptation progress" messages stop at 400 (last one before 500)
     // 2. "Finalized step size after adaptation period (50% of warmup)" at iteration 499
 
-    assert!(result.parameter_at(0).is_some());
+    assert!(!result.samples().is_empty());
 }
 
 /// Test that step sizes remain stable after adaptation stops.
@@ -64,23 +65,23 @@ fn test_adaptation_stops_at_50_percent_warmup() {
 #[test]
 fn test_step_sizes_stable_after_adaptation() {
     // Simple model where we can predict behavior
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&normal(theta, 0.1), 0.5)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
+        ctx.observe("obs", &normal(theta, 0.1), 0.5)?;
+        Ok(theta)
     };
 
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
         .with_chains(2)
         .with_warmup(400) // Adaptation stops at 200
         .with_samples(200)
         .with_seed(Some(12345));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // Verify we got samples
-    let theta_samples = result.parameter_at(0).unwrap();
-    assert_eq!(theta_samples.len(), 200 * 2); // 200 samples × 2 chains
+    assert_eq!(result.samples().len(), 200 * 2); // 200 samples × 2 chains
 
     // Check that we got reasonable mixing (R-hat < 1.2 is acceptable for this test)
     // The point is to verify adaptation stops, not perfect convergence
@@ -90,55 +91,54 @@ fn test_step_sizes_stable_after_adaptation() {
 /// Test edge case: very short warmup period.
 #[test]
 fn test_short_warmup_adaptation() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let p = ctx.sample(&normal(0.5, 0.1))?;
-        ctx.observe(&bernoulli(p.clamp(0.0, 1.0)), 1.0)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let p = ctx.sample("p", &normal(0.5, 0.1))?;
+        ctx.observe("obs", &bernoulli(p.clamp(0.0, 1.0)), 1.0)?;
+        Ok(p)
     };
 
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
         .with_chains(1)
         .with_warmup(10) // Only 10 warmup iterations, adaptation stops at 5
         .with_samples(50)
-        .with_step_size(0.1)
         .with_seed(Some(999));
 
     // Should still work correctly even with very short adaptation
-    let result = mcmc(model, config).unwrap();
-    let p_samples = result.parameter_at(0).unwrap();
-    assert_eq!(p_samples.len(), 50);
+    let result = mcmc.sample(model, config).unwrap();
+    assert_eq!(result.samples().len(), 50);
 }
 
 /// Test that adaptation schedule works correctly with multiple parameters.
 #[test]
 fn test_adaptation_schedule_multiparameter() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Multiple parameters with different scales
-        let alpha = ctx.sample(&normal(0.0, 10.0))?;
-        let beta = ctx.sample(&normal(0.0, 0.1))?;
-        let gamma = ctx.sample(&normal(0.0, 1.0))?;
+        let alpha = ctx.sample("alpha", &normal(0.0, 10.0))?;
+        let beta = ctx.sample("beta", &normal(0.0, 0.1))?;
+        let gamma = ctx.sample("gamma", &normal(0.0, 1.0))?;
 
         // Correlated observations
-        ctx.observe(&normal(alpha + beta, 0.1), 1.5)?;
-        ctx.observe(&normal(beta + gamma, 0.1), 0.5)?;
-        ctx.observe(&normal(alpha.mul_add(-0.1, gamma), 0.1), -0.5)?;
+        ctx.observe("y1", &normal(alpha + beta, 0.1), 1.5)?;
+        ctx.observe("y2", &normal(beta + gamma, 0.1), 0.5)?;
+        ctx.observe("y3", &normal(alpha.mul_add(-0.1, gamma), 0.1), -0.5)?;
 
-        Ok(())
+        Ok(alpha)
     };
 
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
         .with_chains(2)
         .with_warmup(1000)
         .with_samples(1000)
-        .with_step_size(0.1)
         .with_seed(Some(777));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // All parameters should have samples
-    assert!(result.parameter_at(0).is_some()); // alpha
-    assert!(result.parameter_at(1).is_some()); // beta
-    assert!(result.parameter_at(2).is_some()); // gamma
+    assert!(result.get_parameter_samples("alpha").is_some());
+    assert!(result.get_parameter_samples("beta").is_some());
+    assert!(result.get_parameter_samples("gamma").is_some());
 
     // With proper adaptation schedule, should achieve reasonable mixing
     // (R-hat < 1.5 is acceptable for this challenging multiparameter model)
@@ -151,32 +151,33 @@ fn test_adaptation_schedule_multiparameter() {
 
 #[test]
 fn test_chain_randomization() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let mu = ctx.sample(&normal(0.0, 1.0))?;
-        let sigma = ctx.sample(&gamma(2.0, 2.0))?;
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
+        let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
 
-        ctx.observe(&normal(mu, sigma), 1.0)?;
+        ctx.observe("obs", &normal(mu, sigma), 1.0)?;
 
-        Ok(())
+        Ok(mu)
     };
+
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
 
     // Run with multiple chains to verify independent randomization
     // With concentrated prior, standard warmup should suffice
     let config = MCMCConfig::new()
         .with_chains(4)
-        .with_warmup(2000) // Increased warmup for better convergence
+        .with_warmup(1000) // Standard warmup with concentrated prior
         .with_samples(1000) // More samples for better R-hat
-        .with_step_size(0.1)
         .with_seed(Some(42));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // Extract first few samples from each chain for mu parameter
     let mu_chains = result
-        .parameter_chains(0) // mu is first parameter
+        .get_parameter_chain_samples_static("mu")
         .expect("Failed to get mu");
     let sigma_chains = result
-        .parameter_chains(1) // sigma is second parameter
+        .get_parameter_chain_samples_static("sigma")
         .expect("Failed to get sigma");
 
     println!("\nFirst 5 samples from each chain:");
@@ -227,10 +228,9 @@ fn test_chain_randomization() {
     println!("  ESS: {:.0}", result.ess());
     println!("  Mean acceptance rate: {:.2}%", result.acceptance_rate() * 100.0);
 
-    // Allow higher R-hat for this test since we're mainly testing randomization
-    // The Gamma distribution for sigma creates challenging geometry
+    // Allow slightly higher R-hat for this test since we're mainly testing randomization
     assert!(
-        result.r_hat() < 2.0,
+        result.r_hat() < 1.5,
         "Chains did not converge (R-hat = {})",
         result.r_hat()
     );
@@ -238,33 +238,44 @@ fn test_chain_randomization() {
 
 #[test]
 fn test_seed_determinism() {
-    // Each context has its own execution counts - no global state to clear
+    // Clear intern pool for deterministic behavior
+    aleator_core::address::clear_intern_pool();
 
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&normal(theta, 0.1), 0.5)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
+        ctx.observe("obs", &normal(theta, 0.1), 0.5)?;
+        Ok(theta)
     };
+
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run twice with same seed - using single chain for determinism
     let config = MCMCConfig::new()
         .with_chains(1)
         .with_warmup(50)
         .with_samples(100)
-        .with_step_size(0.5)
         .with_seed(Some(12345));
 
-    let result1 = mcmc(model, config.clone()).unwrap();
-    let result2 = mcmc(model, config).unwrap();
+    let result1 = mcmc.sample(model, config.clone()).unwrap();
+
+    // Clear intern pool between runs to ensure identical starting state
+    aleator_core::address::clear_intern_pool();
+
+    let result2 = mcmc.sample(model, config).unwrap();
 
     // Extract samples
-    let theta1 = result1.parameter_at(0).unwrap();
-    let theta2 = result2.parameter_at(0).unwrap();
+    let theta1 = result1.get_parameter_samples_static("theta").unwrap();
+    let theta2 = result2.get_parameter_samples_static("theta").unwrap();
 
     println!("\nFirst 5 samples from run 1: {:?}", &theta1[..5.min(theta1.len())]);
     println!("First 5 samples from run 2: {:?}", &theta2[..5.min(theta2.len())]);
 
-    // No intern pool stats in new API - addresses are created deterministically
+    // Check intern stats
+    let stats = aleator_core::address::intern_stats();
+    println!(
+        "\nIntern pool stats: {} interned, {} static",
+        stats.total_interned, stats.total_static
+    );
 
     // Should be identical with same seed
     for (i, (&s1, &s2)) in theta1.iter().zip(theta2.iter()).enumerate() {
@@ -284,25 +295,25 @@ fn test_seed_determinism() {
 /// Test that `FromPrior` initialization samples from the prior distribution.
 #[test]
 fn test_from_prior_initialization() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta = ctx.sample(&beta(2.0, 3.0))?;
-        ctx.observe(&bernoulli(theta), 1.0)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
+        ctx.observe("obs", &bernoulli(theta), 1.0)?;
+        Ok(theta)
     };
 
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
         .with_chains(4)
         .with_warmup(100)
         .with_samples(100)
-        .with_step_size(0.1)
         .init_from_prior()
         .with_seed(Some(12345));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // With FromPrior, initial values should be diverse (different for each chain)
     // Get the per-chain samples
-    let theta_chains = result.parameter_chains(0).unwrap();
+    let theta_chains = result.get_parameter_chain_samples("theta").unwrap();
 
     // Each chain should have 100 samples (after warmup)
     assert_eq!(theta_chains.len(), 4);
@@ -316,27 +327,27 @@ fn test_from_prior_initialization() {
 fn test_fixed_initialization() {
     let fixed_value = 0.3;
 
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta = ctx.sample(&beta(2.0, 3.0))?;
-        let _mu = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&bernoulli(theta), 1.0)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
+        let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
+        ctx.observe("obs", &bernoulli(theta), 1.0)?;
+        Ok(mu)
     };
 
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
         .with_chains(2)
         .with_warmup(50)
         .with_samples(50)
-        .with_step_size(0.1)
         .init_at_value(fixed_value)
         .with_seed(Some(42));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // After initialization, MCMC should move away from the fixed value
     // but we can verify the chains start from similar positions
-    let theta_chains = result.parameter_chains(0).unwrap(); // theta
-    let mu_chains = result.parameter_chains(1).unwrap(); // mu
+    let theta_chains = result.get_parameter_chain_samples("theta").unwrap();
+    let mu_chains = result.get_parameter_chain_samples("mu").unwrap();
 
     // Both parameters should exist
     assert_eq!(theta_chains.len(), 2);
@@ -349,26 +360,26 @@ fn test_dispersed_initialization() {
     let center = 0.0;
     let scale = 1.0;
 
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta1 = ctx.sample(&normal(0.0, 1.0))?;
-        let theta2 = ctx.sample(&normal(theta1, 1.0))?;
-        ctx.observe(&normal(theta2, 0.1), 2.0)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta1 = ctx.sample("theta1", &normal(0.0, 1.0))?;
+        let theta2 = ctx.sample("theta2", &normal(theta1, 1.0))?;
+        ctx.observe("obs", &normal(theta2, 0.1), 2.0)?;
+        Ok(theta2)
     };
 
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
         .with_chains(4)
         .with_warmup(100)
         .with_samples(100)
-        .with_step_size(0.5)
         .init_dispersed(center, scale)
         .with_seed(Some(9999));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // With dispersed initialization, chains should explore the space
-    let theta1_chains = result.parameter_chains(0).unwrap(); // theta1
-    let theta2_chains = result.parameter_chains(1).unwrap(); // theta2
+    let theta1_chains = result.get_parameter_chain_samples("theta1").unwrap();
+    let theta2_chains = result.get_parameter_chain_samples("theta2").unwrap();
 
     assert_eq!(theta1_chains.len(), 4);
     assert_eq!(theta2_chains.len(), 4);
@@ -378,27 +389,27 @@ fn test_dispersed_initialization() {
 #[test]
 fn test_initialization_respects_bounds() {
     // Try to initialize Beta distribution (bounded to [0,1]) with out-of-bounds value
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let p = ctx.sample(&beta(2.0, 2.0))?;
-        let _u = ctx.sample(&uniform(0.0, 1.0))?;
-        ctx.observe(&bernoulli(p), 1.0)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let p = ctx.sample("p", &beta(2.0, 2.0))?;
+        let u = ctx.sample("u", &uniform(0.0, 1.0))?;
+        ctx.observe("obs", &bernoulli(p), 1.0)?;
+        Ok(u)
     };
 
     // Test with fixed value outside [0,1]
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
         .with_chains(2)
         .with_warmup(50)
         .with_samples(100)
-        .with_step_size(0.1)
         .init_at_value(2.0) // Out of bounds for Beta/Uniform
         .with_seed(Some(777));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // All samples should be within bounds
-    let p_chains = result.parameter_chains(0).unwrap(); // p
-    let u_chains = result.parameter_chains(1).unwrap(); // u
+    let p_chains = result.get_parameter_chain_samples("p").unwrap();
+    let u_chains = result.get_parameter_chain_samples("u").unwrap();
 
     for chain in p_chains {
         for &value in chain {
@@ -416,25 +427,25 @@ fn test_initialization_respects_bounds() {
 /// Test that initialization works with positive-only distributions.
 #[test]
 fn test_positive_distribution_initialization() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let rate = ctx.sample(&gamma(2.0, 1.0))?;
-        ctx.observe(&gamma(3.0, rate), 2.5)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let rate = ctx.sample("rate", &gamma(2.0, 1.0))?;
+        ctx.observe("obs", &gamma(3.0, rate), 2.5)?;
+        Ok(rate)
     };
 
     // Test with negative fixed value (should be clamped to positive)
+    let mcmc = MetropolisHastings::new(0.3).unwrap();
     let config = MCMCConfig::new()
         .with_chains(2)
         .with_warmup(50)
         .with_samples(100)
-        .with_step_size(0.3)
         .init_at_value(-1.0) // Negative value for Gamma
         .with_seed(Some(888));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // All samples should be positive
-    let rate_chains = result.parameter_chains(0).unwrap(); // rate
+    let rate_chains = result.get_parameter_chain_samples("rate").unwrap();
 
     for chain in rate_chains {
         for &value in chain {
@@ -446,25 +457,25 @@ fn test_positive_distribution_initialization() {
 /// Test dispersed initialization with different centers and scales.
 #[test]
 fn test_dispersed_initialization_variations() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let mu = ctx.sample(&normal(5.0, 2.0))?;
-        ctx.observe(&normal(mu, 0.5), 4.8)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let mu = ctx.sample("mu", &normal(5.0, 2.0))?;
+        ctx.observe("data", &normal(mu, 0.5), 4.8)?;
+        Ok(mu)
     };
 
     // Test with center far from true value
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
         .with_chains(4)
         .with_warmup(200)
         .with_samples(200)
-        .with_step_size(0.5)
         .init_dispersed(-10.0, 3.0)
         .with_seed(Some(555));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // Despite poor initialization, MCMC should converge to correct posterior
-    let mu_chains = result.parameter_chains(0).unwrap(); // mu
+    let mu_chains = result.get_parameter_chain_samples("mu").unwrap();
 
     // Compute overall mean across all chains
     let mut all_samples = Vec::new();
@@ -486,32 +497,32 @@ fn test_dispersed_initialization_variations() {
 #[test]
 fn test_parallel_chains_different_seeds() {
     // Simple model for testing
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta = ctx.sample(&normal(0.0, 1.0))?;
-        ctx.observe(&normal(theta, 0.1), 1.0)?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
+        ctx.observe("obs", &normal(theta, 0.1), 1.0)?;
+        Ok(theta)
     };
+
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run with 4 chains
     let config = MCMCConfig::new()
         .with_chains(4)
         .with_warmup(100)
         .with_samples(100)
-        .with_step_size(0.5)
         .with_seed(Some(42));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // Verify we got the right number of total samples
-    let theta_samples = result.parameter_at(0).unwrap();
-    assert_eq!(theta_samples.len(), 400); // 4 chains × 100 samples
+    assert_eq!(result.samples().len(), 400); // 4 chains × 100 samples
 
     // Extract per-chain results
-    let theta_chains = result.parameter_chains(0).unwrap();
-    assert_eq!(theta_chains.len(), 4);
+    assert_eq!(result.chains().len(), 4);
 
     // Verify chains are different (they should have different means due to different seeds)
-    let chain_means: Vec<f64> = theta_chains
+    let chain_means: Vec<f64> = result
+        .chains()
         .iter()
         .map(|chain| chain.iter().sum::<f64>() / chain.len() as f64)
         .collect();
@@ -534,28 +545,29 @@ fn test_parallel_chains_different_seeds() {
 #[ignore = "Skipped because CI uses a single CPU"]
 fn test_parallel_chains_speedup() {
     // Model with some computational cost
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let mu = ctx.sample(&normal(0.0, 10.0))?;
-        let sigma = ctx.sample(&gamma(1.0, 0.5))?;
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+        let sigma = ctx.sample("sigma", &gamma(1.0, 0.5))?;
 
         // Multiple observations to increase computational cost
         for i in 0..20 {
-            ctx.observe(&normal(mu, sigma.abs()), f64::from(i) * 0.1)?;
+            ctx.observe(("obs", i), &normal(mu, sigma.abs()), f64::from(i) * 0.1)?;
         }
 
-        Ok(())
+        Ok(mu)
     };
+
+    let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // First, time single chain
     let config_single = MCMCConfig::new()
         .with_chains(1)
         .with_warmup(200)
         .with_samples(400)
-        .with_step_size(0.3)
         .with_seed(Some(123));
 
     let start = Instant::now();
-    let _result_single = mcmc(model, config_single).unwrap();
+    let _result_single = mcmc.sample(model, config_single).unwrap();
     let time_single = start.elapsed();
 
     // Then, time 4 parallel chains (same total work)
@@ -563,11 +575,10 @@ fn test_parallel_chains_speedup() {
         .with_chains(4)
         .with_warmup(50)
         .with_samples(100)
-        .with_step_size(0.3)
         .with_seed(Some(123));
 
     let start = Instant::now();
-    let _result_parallel = mcmc(model, config_parallel).unwrap();
+    let _result_parallel = mcmc.sample(model, config_parallel).unwrap();
     let time_parallel = start.elapsed();
 
     // Calculate speedup
@@ -586,29 +597,30 @@ fn test_parallel_chains_speedup() {
 #[test]
 fn test_parallel_chains_correctness() {
     // Beta-Bernoulli conjugate model
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let theta = ctx.sample(&beta(2.0, 2.0))?;
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
         // 7 successes, 3 failures - use unique addresses
-        for _ in 0..7 {
-            ctx.observe(&bernoulli(theta), 1.0)?;
+        for i in 0..7 {
+            ctx.observe(("success", i), &bernoulli(theta), 1.0)?;
         }
-        for _ in 0..3 {
-            ctx.observe(&bernoulli(theta), 0.0)?;
+        for i in 0..3 {
+            ctx.observe(("failure", i), &bernoulli(theta), 0.0)?;
         }
 
-        Ok(())
+        Ok(theta)
     };
+
+    let mcmc = MetropolisHastings::new(0.1).unwrap();
 
     // Run with multiple chains - more samples for better convergence
     let config = MCMCConfig::new()
         .with_chains(3)
         .with_warmup(2000)
         .with_samples(3000)
-        .with_step_size(0.1)
         .with_seed(Some(456));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // Verify convergence
     assert!(
@@ -618,8 +630,7 @@ fn test_parallel_chains_correctness() {
     );
 
     // Verify posterior mean (should be close to 9/14 ≈ 0.643)
-    let theta_samples = result.parameter_at(0).unwrap();
-    let mean = theta_samples.iter().sum::<f64>() / theta_samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(
         (mean - 0.643).abs() < 0.05,
         "Posterior mean should be close to 0.643, got {mean}"
@@ -629,24 +640,24 @@ fn test_parallel_chains_correctness() {
 /// Test that progress reporting works correctly.
 #[test]
 fn test_parallel_chains_progress() {
-    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        let _theta = ctx.sample(&normal(0.0, 1.0))?;
-        Ok(())
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
+        Ok(theta)
     };
+
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run with multiple chains and enough iterations to see progress
     let config = MCMCConfig::new()
         .with_chains(4)
         .with_warmup(500)
         .with_samples(1000)
-        .with_step_size(0.5)
         .with_seed(Some(789));
 
-    let result = mcmc(model, config).unwrap();
+    let result = mcmc.sample(model, config).unwrap();
 
     // Just verify it completes successfully
-    let theta_samples = result.parameter_at(0).unwrap();
-    assert_eq!(theta_samples.len(), 4000);
+    assert_eq!(result.samples().len(), 4000);
     println!(
         "Completed with acceptance rate: {:.1}%",
         result.acceptance_rate() * 100.0

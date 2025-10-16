@@ -31,7 +31,7 @@ use aleator_autodiff::{
     GradientContext,
     api::distributions::{bernoulli, beta, gamma, normal},
 };
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use approx::assert_relative_eq;
 
 /// Model for testing Normal distribution mean parameter

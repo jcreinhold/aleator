@@ -29,7 +29,7 @@
 
 use aleator_autodiff::api::distributions::{bernoulli, beta, gamma, normal, uniform};
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 
 /// Simple model for API testing
 #[derive(Clone)]

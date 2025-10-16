@@ -1,7 +1,7 @@
 //! Simple test to verify Model derive macro basic functionality.
 
+use aleator_core::sampling::new_rng;
 use aleator_derive::Model;
-use aleator_distributions::sampling::new_rng;
 
 #[test]
 fn test_model_derives_successfully() {

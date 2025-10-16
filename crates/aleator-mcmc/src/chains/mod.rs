@@ -7,5 +7,9 @@
 //! the principle of separating concerns. The parallel module provides
 //! a deep interface that hides all threading complexity.
 
+pub mod convergence;
 pub mod parallel;
 pub mod single;
+
+// Note: parallel and single modules are used internally within chains/
+// External access is through the sampler implementations

@@ -8,14 +8,14 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator::ParameterVector;
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::TrackedValue;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{LogProbabilityModel, dynamics::ModelEvaluation};
 use aleator::{auto, auto_indexed};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -153,9 +153,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up (JIT compilation happens here)...");
     let start_compile = Instant::now();
     for _ in 0..warmup {
-        drop(adapter_1d.evaluate(&ParameterVector::from_slice(&[0.5])));
-        drop(adapter_2d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5])));
-        drop(adapter_3d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5, 0.2])));
+        let _ = adapter_1d.evaluate(&ParameterVector::from_slice(&[0.5]));
+        let _ = adapter_2d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5]));
+        let _ = adapter_3d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5, 0.2]));
     }
     let compile_time = start_compile.elapsed();
     println!("  Warmup + compilation time: {:.2}ms\n", compile_time.as_millis());

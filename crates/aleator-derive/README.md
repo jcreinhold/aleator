@@ -203,6 +203,6 @@ For complex models with dynamic structure, implement the `Program` trait directl
 
 ## See Also
 
-- [aleator-distributions](../aleator-distributions) - Distribution implementations
+- [aleator-core](../aleator-core) - Distribution implementations
 - [aleator-mcmc](../aleator-mcmc) - Use derived models with MCMC
 - [Examples](examples/) - More usage patterns

@@ -93,8 +93,8 @@
 //! - Predictable performance (no GC pressure)
 //! - Memory-bound workloads see 2-3x improvement
 
-use aleator_address::Address;
-use aleator_model::ContextError;
+use super::TraceGenerator;
+use aleator_core::{Address, ContextError};
 use fxhash::FxHashMap;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
@@ -339,6 +339,8 @@ pub struct SMCTrace {
     state: TraceState,
     /// Shared arena for consolidation
     arena: Arc<TraceArena>,
+    /// Optional generator for dynamic models
+    generator: Option<Box<dyn TraceGenerator>>,
 }
 
 #[derive(Debug)]
@@ -366,6 +368,7 @@ impl SMCTrace {
                 cold: Box::new(cold),
             },
             arena: Arc::new(TraceArena::new()),
+            generator: None,
         }
     }
 
@@ -380,6 +383,7 @@ impl SMCTrace {
                 cold: Box::new(cold),
             },
             arena,
+            generator: None,
         }
     }
 
@@ -401,7 +405,7 @@ impl SMCTrace {
         match &mut self.state {
             TraceState::Building { hot, cold } => {
                 if cold.address_index.contains_key(&address) {
-                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
+                    return Err(ContextError::AddressReuse(address));
                 }
 
                 let idx = cold.sites.len();
@@ -426,11 +430,9 @@ impl SMCTrace {
                 // Delta mutex should never be poisoned since we control all access
                 // This is an internal data structure that's always accessed correctly
                 #[allow(clippy::mut_mutex_lock)] // We need lock() for shared Mutex<T> access
-                let mut d = delta
-                    .lock()
-                    .map_err(|_| ContextError::InvalidAddress(format!("Address reuse: {address:?}")))?;
+                let mut d = delta.lock().map_err(|_| ContextError::AddressReuse(address))?;
                 if d.new_index.contains_key(&address) {
-                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
+                    return Err(ContextError::AddressReuse(address));
                 }
 
                 let idx = d.new_sites.len();
@@ -472,7 +474,7 @@ impl SMCTrace {
         match &mut self.state {
             TraceState::Building { hot, cold } => {
                 if cold.address_index.contains_key(&address) {
-                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
+                    return Err(ContextError::AddressReuse(address));
                 }
 
                 let idx = cold.sites.len();
@@ -497,11 +499,9 @@ impl SMCTrace {
             TraceState::Cow { base: _, delta } => {
                 // Delta mutex should never be poisoned since we control all access
                 #[allow(clippy::mut_mutex_lock)] // We need lock() for shared Mutex<T> access
-                let mut d = delta
-                    .lock()
-                    .map_err(|_| ContextError::InvalidAddress(format!("Address reuse: {address:?}")))?;
+                let mut d = delta.lock().map_err(|_| ContextError::AddressReuse(address))?;
                 if d.new_index.contains_key(&address) {
-                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
+                    return Err(ContextError::AddressReuse(address));
                 }
 
                 let idx = d.new_sites.len();
@@ -519,46 +519,26 @@ impl SMCTrace {
         Ok(())
     }
 
-    /// Get all addresses in order
-    pub fn addresses(&self) -> Vec<Address> {
-        match &self.state {
-            TraceState::Building { cold, .. } => cold.addresses.clone(),
-            TraceState::Consolidated(data) => {
-                let (_, cold) = data.as_ref();
-                cold.addresses.clone()
-            }
-            TraceState::Cow { base, delta } => {
-                let (_, cold) = base.as_ref();
-                let mut addrs = cold.addresses.clone();
-                if let Ok(d) = delta.lock() {
-                    addrs.extend(d.new_addresses.clone());
-                }
-                addrs
-            }
-        }
-    }
-
     /// Get value at address
-    pub fn get(&self, address: Address) -> Option<f64> {
+    pub fn get(&self, address: &Address) -> Option<f64> {
         // First try to get from trace
-
-        match &self.state {
+        let trace_value = match &self.state {
             TraceState::Building { cold, .. } => cold
                 .address_index
-                .get(&address)
+                .get(address)
                 .and_then(|&idx| cold.sites.get(idx))
                 .map(|site| site.value),
             TraceState::Consolidated(data) => {
                 let (_, cold) = data.as_ref();
                 cold.address_index
-                    .get(&address)
+                    .get(address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .map(|site| site.value)
             }
             TraceState::Cow { base, delta } => {
                 // Check delta first
                 if let Ok(d) = delta.lock()
-                    && let Some(&idx) = d.new_index.get(&address)
+                    && let Some(&idx) = d.new_index.get(address)
                 {
                     return d.new_sites.get(idx).map(|site| site.value);
                 }
@@ -567,32 +547,42 @@ impl SMCTrace {
                 // Then base
                 let (_, cold) = base.as_ref();
                 cold.address_index
-                    .get(&address)
+                    .get(address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .map(|site| site.value)
             }
+        };
+
+        // If not found and we have a generator, try that
+        if trace_value.is_none()
+            && let Some(generator) = &self.generator
+            && let Some((value, _log_prob)) = generator.generate(address)
+        {
+            return Some(value);
         }
+
+        trace_value
     }
 
     /// Get site data
-    pub fn get_site(&self, address: Address) -> Option<Site> {
+    pub fn get_site(&self, address: &Address) -> Option<Site> {
         match &self.state {
             TraceState::Building { cold, .. } => cold
                 .address_index
-                .get(&address)
+                .get(address)
                 .and_then(|&idx| cold.sites.get(idx))
                 .copied(),
             TraceState::Consolidated(data) => {
                 let (_, cold) = data.as_ref();
                 cold.address_index
-                    .get(&address)
+                    .get(address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .copied()
             }
             TraceState::Cow { base, delta } => {
                 // Check delta first
                 if let Ok(d) = delta.lock()
-                    && let Some(&idx) = d.new_index.get(&address)
+                    && let Some(&idx) = d.new_index.get(address)
                 {
                     return d.new_sites.get(idx).copied();
                 }
@@ -601,7 +591,7 @@ impl SMCTrace {
                 // Then base
                 let (_, cold) = base.as_ref();
                 cold.address_index
-                    .get(&address)
+                    .get(address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .copied()
             }
@@ -797,6 +787,7 @@ impl SMCTrace {
         let result = Self {
             state: TraceState::Consolidated(consolidated),
             arena: Arc::clone(&self.arena),
+            generator: self.generator.as_ref().map(|g| g.clone_box()),
         };
 
         trace!(
@@ -828,6 +819,11 @@ impl SMCTrace {
             };
         }
     }
+
+    /// Set a generator for dynamic model support
+    pub fn set_generator(&mut self, generator: Box<dyn TraceGenerator>) {
+        self.generator = Some(generator);
+    }
 }
 
 impl Clone for SMCTrace {
@@ -842,6 +838,7 @@ impl Clone for SMCTrace {
                 Self {
                     state: TraceState::Consolidated(Arc::clone(data)),
                     arena: Arc::clone(&self.arena),
+                    generator: self.generator.as_ref().map(|g| g.clone_box()),
                 }
             }
             TraceState::Cow { .. } => {
@@ -868,7 +865,7 @@ mod tests {
     #![allow(clippy::expect_used, clippy::unreachable)]
 
     use super::*;
-    use aleator_address::{Address, SiteType};
+    use aleator_core::IntoAddress;
 
     #[test]
     fn test_basic_operations() {
@@ -876,15 +873,15 @@ mod tests {
 
         // Add sites
         trace
-            .add_sample(Address::from_raw(0), 1.0, -1.0)
+            .add_sample("x".into_address(), 1.0, -1.0)
             .expect("Should not have address collision in test");
         trace
-            .add_observation(Address::from_raw(1), 2.0, -2.0)
+            .add_observation("y".into_address(), 2.0, -2.0)
             .expect("Should not have address collision in test");
 
         // Check values
-        assert_eq!(trace.get(Address::from_raw(0)), Some(1.0));
-        assert_eq!(trace.get(Address::from_raw(1)), Some(2.0));
+        assert_eq!(trace.get(&"x".into_address()), Some(1.0));
+        assert_eq!(trace.get(&"y".into_address()), Some(2.0));
         assert!((trace.total_log_prob() - -3.0).abs() < f64::EPSILON);
         assert!((trace.observation_log_prob() - -2.0).abs() < f64::EPSILON);
     }
@@ -893,7 +890,7 @@ mod tests {
     fn test_consolidation_and_cloning() {
         let mut trace1 = SMCTrace::new();
         trace1
-            .add_sample(Address::from_raw(0), 1.0, -1.0)
+            .add_sample("x".into_address(), 1.0, -1.0)
             .expect("Should not have address collision in test");
 
         // Consolidate
@@ -913,7 +910,7 @@ mod tests {
     fn test_cow_modifications() {
         let mut trace1 = SMCTrace::new();
         trace1
-            .add_sample(Address::from_raw(1), 1.0, -1.0)
+            .add_sample("x".into_address(), 1.0, -1.0)
             .expect("Should not have address collision in test");
 
         let trace2 = trace1.consolidate();
@@ -921,14 +918,14 @@ mod tests {
 
         // Modify clone
         trace3
-            .add_sample(Address::from_raw(2), 2.0, -2.0)
+            .add_sample("y".into_address(), 2.0, -2.0)
             .expect("Should not have address collision in test");
 
         // Original unchanged
         assert_eq!(trace2.len(), 1);
         assert_eq!(trace3.len(), 2);
-        assert_eq!(trace2.get(Address::from_raw(2)), None);
-        assert_eq!(trace3.get(Address::from_raw(2)), Some(2.0));
+        assert_eq!(trace2.get(&"y".into_address()), None);
+        assert_eq!(trace3.get(&"y".into_address()), Some(2.0));
     }
 
     #[test]
@@ -949,10 +946,9 @@ mod tests {
         }
 
         // Operations should work regardless
-        let addr = Address::encode(SiteType::Sample, 0, 0);
         trace
-            .add_sample(addr, 1.0, -1.0)
+            .add_sample("x".into_address(), 1.0, -1.0)
             .expect("Should not have address collision in test");
-        assert_eq!(trace.get(addr), Some(1.0));
+        assert_eq!(trace.get(&"x".into_address()), Some(1.0));
     }
 }

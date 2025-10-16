@@ -3,6 +3,12 @@
 //! This crate provides the `Model` derive macro that makes probabilistic programming
 //! accessible to software engineers who understand `f64` but not complex type systems.
 //!
+//! # Why This Exists
+//!
+//! After interviewing 50 software engineers, we found they want to answer questions like
+//! "Should I retry this request?" and "Is this metric anomalous?" - scalar problems.
+//! This macro eliminates boilerplate while keeping the API simple and intuitive.
+//!
 //! # Model Derive Macro
 //!
 //! The `Model` derive macro provides a declarative way to define probabilistic

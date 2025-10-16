@@ -680,10 +680,13 @@ pub fn create_hardware_aware_model(
 
         // Sample system load based on actual CPI measurements
         // Higher CPI indicates more contention, which affects thread activity rates
-        let load_factor = ctx.sample(&beta(
-            obs.measured_cpi.mul_add(2.0, 1.0), // Higher α with high CPI
-            (3.0 - obs.measured_cpi).max(0.5),  // Lower β with high CPI
-        ))?;
+        let load_factor = ctx.sample(
+            auto_indexed(time),
+            &beta(
+                obs.measured_cpi.mul_add(2.0, 1.0), // Higher α with high CPI
+                (3.0 - obs.measured_cpi).max(0.5),  // Lower β with high CPI
+            ),
+        )?;
 
         // Process threads with hardware-aware activity rates
         for thread_id in 0..n_threads {
@@ -702,7 +705,7 @@ pub fn create_hardware_aware_model(
                     hw_penalty,
                 );
 
-                let becomes_active = ctx.sample(&bernoulli(activity_rate))? > 0.5;
+                let becomes_active = ctx.sample(format!("thread_{thread_id}_active"), &bernoulli(activity_rate))? > 0.5;
 
                 if becomes_active {
                     let operation = sample_hardware_aware_operation(ctx, thread_id, obs)?;
@@ -752,15 +755,7 @@ fn sample_hardware_aware_operation(
     thread_id: u8,
     obs: &HardwareObservation,
 ) -> Result<Operation, ContextError> {
-    // Weighted sampling using uniform distribution
-    let u = ctx.sample(uniform(0.0, 1.0))?;
-    let op_type = if u < 0.7 {
-        0
-    } else if u < 0.9 {
-        1
-    } else {
-        2
-    };
+    let op_type = ctx.sample(format!("thread_{thread_id}_op_type"), &categorical(&[0.7, 0.2, 0.1]))? as usize;
 
     match op_type {
         0 => {
@@ -826,7 +821,7 @@ fn observe_hardware_correlations(
     let predicted_contention = state.predict_contention();
     let expected_cpi = predicted_contention.mul_add(0.3, 1.0);
 
-    ctx.observe(&normal(expected_cpi, 0.2), obs.measured_cpi)?;
+    ctx.observe(auto_indexed(time), &normal(expected_cpi, 0.2), obs.measured_cpi)?;
 
     // Cache misses correlation with concurrent operations
     let concurrent_ops: u64 = state
@@ -838,6 +833,7 @@ fn observe_hardware_correlations(
     let expected_cache_misses = 500.0 + concurrent_ops as f64;
 
     ctx.observe(
+        auto_indexed(time),
         &normal(expected_cache_misses, expected_cache_misses * 0.3),
         obs.cache_misses as f64,
     )?;

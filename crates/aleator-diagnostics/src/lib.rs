@@ -24,7 +24,7 @@ pub use autocorrelation::{compute_autocorrelation, compute_autocorrelation_fft};
 pub use ess::{compute_basic_ess, compute_bulk_tail_ess, compute_ess_from_autocorrelation};
 pub use rhat::{compute_basic_rhat, compute_rank_normalized_rhat, compute_split_rhat};
 
-use aleator_math::ParameterVector;
+use aleator_linalg::ParameterVector;
 
 /// Compute all standard convergence diagnostics for a set of chains.
 ///

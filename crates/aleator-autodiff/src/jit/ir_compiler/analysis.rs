@@ -120,7 +120,7 @@ pub fn simd_threshold() -> usize {
 
 /// Process a run of parameters with SIMD batch operations.
 pub fn process_parameter_run_simd<M: Module>(
-    builder: &mut FunctionBuilder<'_>,
+    builder: &mut FunctionBuilder,
     run: &ParameterRun,
     params_ptr: Value,
     unconstrained_values: &mut FxHashMap<ExprId, Value>,

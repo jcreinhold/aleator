@@ -18,7 +18,7 @@ impl Multinomial {
     /// Compute log probability for Multinomial distribution.
     /// Log PMF: log(n!/(x1!*x2!*...*xk!)) + Σ(xi * log(pi))
     /// This is a simplified implementation for demonstration
-    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, counts: &[Value], n: Value, probs: &[Value]) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder, counts: &[Value], n: Value, probs: &[Value]) -> Value {
         // Compute log(n!)
         let one = builder.ins().f64const(1.0);
         let n_plus_1 = builder.ins().fadd(n, one);
@@ -50,7 +50,7 @@ impl Multinomial {
     /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂n`, ∂`log_pmf/∂p_0`, ∂`log_pmf/∂p_1`, ...)
     /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
     pub fn partials(
-        builder: &mut FunctionBuilder<'_>,
+        builder: &mut FunctionBuilder,
         counts: &[Value],
         _n: Value,
         probs: &[Value],
@@ -77,7 +77,7 @@ impl Multinomial {
 impl IRDistribution for Multinomial {
     type Family = MultinomialFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         // Simplified: treat x as a single count and params as [n, p1, p2, ...]
         if params.len() >= 2 {
             let n = params[0];
@@ -90,7 +90,7 @@ impl IRDistribution for Multinomial {
         }
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
         if params.len() >= 2 {
             let n = params[0];
             let probs = &params[1..];
@@ -106,7 +106,7 @@ impl IRDistribution for Multinomial {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder<'_>,
+        builder: &mut FunctionBuilder,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

@@ -40,7 +40,7 @@ use crate::jit::ir_compiler::math::{
 /// for forward-mode AD.
 #[allow(clippy::too_many_lines)]
 pub fn emit_backward_pass(
-    builder: &mut FunctionBuilder<'_>,
+    builder: &mut FunctionBuilder,
     graph: &Graph,
     order: &[ExprId],
     node_values: &FxHashMap<ExprId, Value>,
@@ -221,7 +221,7 @@ pub fn emit_backward_pass(
 ///   (used for log probability computation). If false, only applies chain rule
 ///   (used for direct output computation).
 fn compute_parameter_gradient(
-    builder: &mut FunctionBuilder<'_>,
+    builder: &mut FunctionBuilder,
     grad: Value,
     constraint: Constraint,
     node_id: ExprId,
@@ -305,7 +305,7 @@ fn get_input_values(
 /// Propagate gradients through an operation.
 #[allow(clippy::too_many_lines)]
 fn propagate_operation_gradients(
-    builder: &mut FunctionBuilder<'_>,
+    builder: &mut FunctionBuilder,
     expr: &Expr,
     inputs: &[ExprId],
     input_vals: &[Value],
@@ -1438,7 +1438,7 @@ mod tests {
     use crate::api::context::record_program_to_graph;
     use crate::api::distributions::normal;
     use crate::{CompilerConfig, GradientComputer, GradientContext};
-    use aleator_model::{ContextError, Program};
+    use aleator_core::{ContextError, Program};
 
     /// Simple Gaussian model for debugging
     #[derive(Clone)]
@@ -1453,8 +1453,8 @@ mod tests {
         type Output = ();
 
         fn run(&self, ctx: &mut GradientContext) -> Result<(), ContextError> {
-            let mu = ctx.sample(&normal(self.prior_mean, self.prior_std))?;
-            ctx.observe(&normal(mu, self.obs_std), self.observation)?;
+            let mu = ctx.sample("mu", &normal(self.prior_mean, self.prior_std))?;
+            ctx.observe("obs", &normal(mu, self.obs_std), self.observation)?;
             Ok(())
         }
     }

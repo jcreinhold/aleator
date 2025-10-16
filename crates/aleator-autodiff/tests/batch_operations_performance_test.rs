@@ -10,7 +10,7 @@
 
 use aleator_autodiff::CompilerConfig;
 use aleator_autodiff::api::{GradientComputer, TrackedValue, distributions::uniform};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 use std::time::Instant;
 
 /// Model that creates a deep sum tree
@@ -74,14 +74,14 @@ fn test_batch_operations_performance() {
 
         // Warm up
         for _ in 0..10 {
-            drop(sum_computer.compute(&params));
+            let _ = sum_computer.compute(&params);
         }
 
         // Measure performance
         let start = Instant::now();
         let iterations = 1000;
         for _ in 0..iterations {
-            drop(sum_computer.compute(&params).expect("Failed to compute"));
+            let _ = sum_computer.compute(&params).expect("Failed to compute");
         }
         let sum_duration = start.elapsed();
         let sum_throughput = f64::from(iterations) / sum_duration.as_secs_f64();
@@ -97,13 +97,13 @@ fn test_batch_operations_performance() {
 
         // Warm up
         for _ in 0..10 {
-            drop(prod_computer.compute(&params));
+            let _ = prod_computer.compute(&params);
         }
 
         // Measure performance
         let start = Instant::now();
         for _ in 0..iterations {
-            drop(prod_computer.compute(&params).expect("Failed to compute"));
+            let _ = prod_computer.compute(&params).expect("Failed to compute");
         }
         let prod_duration = start.elapsed();
         let prod_throughput = f64::from(iterations) / prod_duration.as_secs_f64();

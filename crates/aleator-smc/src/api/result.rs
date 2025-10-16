@@ -51,76 +51,6 @@ pub struct SMCResult<T> {
 }
 
 impl<T: Clone> SMCResult<T> {
-    /// Get samples for a parameter by name.
-    ///
-    /// Returns a vector of samples across all particles for the named parameter.
-    /// This follows the same interface as aleator-mcmc for consistency.
-    ///
-    /// # Example
-    /// ```ignore
-    /// let mu_samples = result.parameter("mu");
-    /// let sigma_samples = result.parameter("sigma");
-    /// ```
-    pub fn parameter(&self, name: &str) -> Option<Vec<f64>> {
-        // For SMC, we return the most recent value of each parameter per particle
-        // This matches the expected behavior where parameter("mu") returns one value per particle
-
-        let mut samples = Vec::new();
-
-        for particle in &self.particles {
-            if let Some(addresses) = particle.name_to_addresses.get(name) {
-                // Get the last (most recent) address for this parameter
-                if let Some(&last_addr) = addresses.last()
-                    && let Some(value) = particle.trace.get(last_addr)
-                {
-                    samples.push(value);
-                }
-            }
-        }
-
-        if samples.is_empty() { None } else { Some(samples) }
-    }
-
-    /// Get samples for a parameter by position.
-    ///
-    /// Parameters are indexed in the order they first appear in the model.
-    /// Returns samples across all particles for the parameter at the given index.
-    ///
-    /// # Example
-    /// ```ignore
-    /// let first_param = result.parameter_at(0);  // First parameter
-    /// let second_param = result.parameter_at(1); // Second parameter
-    /// ```
-    pub fn parameter_at(&self, index: usize) -> Option<Vec<f64>> {
-        // Build a consistent ordering of parameters from the first particle
-        let first_particle = self.particles.first()?;
-
-        // Get all addresses in order from the first particle's trace
-        let addresses = first_particle.trace.addresses();
-        let address = addresses.get(index)?;
-
-        // Collect values for this address from all particles
-        let mut samples = Vec::new();
-        for particle in &self.particles {
-            if let Some(value) = particle.trace.get(*address) {
-                samples.push(value);
-            }
-        }
-
-        if samples.is_empty() { None } else { Some(samples) }
-    }
-
-    /// Get all parameter names available in the result.
-    pub fn parameter_names(&self) -> Vec<&str> {
-        let mut names = FxHashSet::default();
-        for particle in &self.particles {
-            for name in particle.name_to_addresses.keys() {
-                names.insert(name.as_str());
-            }
-        }
-        names.into_iter().collect()
-    }
-
     /// Get final particle values
     #[must_use]
     pub fn values(&self) -> Vec<T> {
@@ -412,7 +342,6 @@ impl<T: Clone> SMCStep<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fxhash::FxHashMap;
 
     fn create_test_particles<T: Clone>(values: Vec<T>, log_weights: Vec<f64>) -> Vec<Particle<T>> {
         // Normalize log weights
@@ -428,7 +357,6 @@ mod tests {
                     trace: ctx.clone_trace(),
                     log_weight: log_weight - log_n, // Normalize to sum to 1
                     value,
-                    name_to_addresses: FxHashMap::default(),
                 }
             })
             .collect()

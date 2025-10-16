@@ -5,9 +5,9 @@
 
 #![allow(clippy::float_cmp)] // Exact float comparisons are intentional in tests
 
+use aleator_core::distributions::*;
+use aleator_core::sampling::new_rng;
 use aleator_derive::Model;
-use aleator_distributions::sampling::new_rng;
-use aleator_distributions::*;
 
 #[test]
 fn test_simple_model_generation() {
@@ -100,6 +100,9 @@ fn test_model_with_different_distributions() {
         #[param(prior = "beta(2.0, 3.0)")]
         beta_param: f64,
 
+        #[param(prior = "exponential(1.5)")]
+        exp_param: f64,
+
         #[data]
         data: Vec<f64>,
     }
@@ -111,6 +114,7 @@ fn test_model_with_different_distributions() {
     assert!(model.normal_param.is_finite());
     assert!(model.uniform_param >= 0.0 && model.uniform_param <= 1.0);
     assert!(model.beta_param >= 0.0 && model.beta_param <= 1.0);
+    assert!(model.exp_param >= 0.0);
 
     // Test log probability
     let log_prob = model.log_prob();
@@ -161,10 +165,10 @@ fn test_deterministic_sampling_with_seed() {
     }
 
     // Sample with same seed should give same results
-    let mut rng1 = aleator_distributions::sampling::new_rng_seeded(42);
+    let mut rng1 = aleator_core::sampling::new_rng_seeded(42);
     let model1 = DeterministicModel::sample(&mut rng1);
 
-    let mut rng2 = aleator_distributions::sampling::new_rng_seeded(42);
+    let mut rng2 = aleator_core::sampling::new_rng_seeded(42);
     let model2 = DeterministicModel::sample(&mut rng2);
 
     assert_eq!(model1.value, model2.value);

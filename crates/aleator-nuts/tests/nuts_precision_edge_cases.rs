@@ -13,11 +13,10 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-// Address API is no longer needed - contexts handle addressing automatically
 use aleator_autodiff::api::distributions::{normal, uniform};
 use aleator_autodiff::{GradientContext, api::TrackedValue};
-use aleator_math::ParameterVector;
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program, auto};
+use aleator_linalg::ParameterVector;
 use aleator_nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler};
 use approx::assert_relative_eq;
 
@@ -182,15 +181,16 @@ impl Program<GradientContext> for ExtremeScaleModel {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Large scale parameter (order of 1000s)
-        let large_param = ctx.sample(&normal(1000.0, 100.0))?;
+        let large_param = ctx.sample(auto(), &normal(1000.0, 100.0))?;
 
         // Small scale parameter (order of 0.001s)
-        let log_small_param = ctx.sample(&normal(-6.0, 1.0))?; // log scale
+        let log_small_param = ctx.sample(auto(), &normal(-6.0, 1.0))?; // log scale
         let small_param = log_small_param.exp();
 
         // Observations at their respective scales
-        ctx.observe(&normal(large_param, 50.0), self.large_scale_obs)?;
+        ctx.observe(auto(), &normal(large_param, 50.0), self.large_scale_obs)?;
         ctx.observe(
+            auto(),
             &normal(small_param * TrackedValue::from(1000.0), 0.01),
             self.small_scale_obs,
         )?;
@@ -297,17 +297,17 @@ impl Program<GradientContext> for IllConditionedModel {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Two parameters with very different precision
-        let x = ctx.sample(&normal(0.0, 10.0))?;
-        let y = ctx.sample(&normal(0.0, 10.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 10.0))?;
+        let y = ctx.sample(auto(), &normal(0.0, 10.0))?;
 
         // Create ill-conditioning through likelihood
         // High precision in x direction, low precision in y direction
-        ctx.observe(&normal(x, 0.01), 0.0)?; // Very precise
-        ctx.observe(&normal(y, self.condition_ratio), 0.0)?; // Much less precise
+        ctx.observe(auto(), &normal(x, 0.01), 0.0)?; // Very precise
+        ctx.observe(auto(), &normal(y, self.condition_ratio), 0.0)?; // Much less precise
 
         // Add a correlation term to make it more challenging
         let correlation_term = (x + y) / TrackedValue::from(2.0);
-        ctx.observe(&normal(correlation_term, 1.0), 0.1)?;
+        ctx.observe(auto(), &normal(correlation_term, 1.0), 0.1)?;
 
         Ok(0.0)
     }
@@ -416,20 +416,20 @@ impl Program<GradientContext> for NearSingularModel {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Three parameters with complex constraints
-        let x = ctx.sample(&normal(0.0, 1.0))?;
-        let y = ctx.sample(&normal(0.0, 1.0))?;
-        let z = ctx.sample(&normal(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        let y = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        let z = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Create near-linear dependency: z ≈ x + y (with small regularization)
         let linear_combination = x + y;
         // For observe, we need to provide a target value, not a computed expression
         // This creates a constraint that z should be close to x + y
         let expected_z = 0.0; // We'll use the observations to enforce the constraint
-        ctx.observe(&normal(z - linear_combination, self.regularization), expected_z)?;
+        ctx.observe(auto(), &normal(z - linear_combination, self.regularization), expected_z)?;
 
         // Additional constraints
-        ctx.observe(&normal(x, 0.5), 1.0)?;
-        ctx.observe(&normal(y, 0.5), -0.5)?;
+        ctx.observe(auto(), &normal(x, 0.5), 1.0)?;
+        ctx.observe(auto(), &normal(y, 0.5), -0.5)?;
 
         Ok(0.0)
     }
@@ -539,16 +539,16 @@ impl Program<GradientContext> for NumericalPrecisionModel {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Parameter that might get very small (on log scale)
-        let log_small = ctx.sample(&normal(-10.0, 2.0))?;
+        let log_small = ctx.sample(auto(), &normal(-10.0, 2.0))?;
         let small_param = log_small.exp();
 
         // Parameter that might get very large (but bounded)
-        let bounded_large = ctx.sample(&uniform(-5.0, 5.0))?;
+        let bounded_large = ctx.sample(auto(), &uniform(-5.0, 5.0))?;
         let large_param = (bounded_large * TrackedValue::from(10.0)).exp();
 
         // Observations that test precision
-        ctx.observe(&normal(small_param * TrackedValue::from(1e6), 1e-6), 0.001)?;
-        ctx.observe(&normal(large_param / TrackedValue::from(1e6), 100.0), 50.0)?;
+        ctx.observe(auto(), &normal(small_param * TrackedValue::from(1e6), 1e-6), 0.001)?;
+        ctx.observe(auto(), &normal(large_param / TrackedValue::from(1e6), 100.0), 50.0)?;
 
         Ok(0.0)
     }

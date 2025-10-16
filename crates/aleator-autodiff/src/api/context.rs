@@ -16,12 +16,13 @@ thread_local! {
     pub(crate) static THREAD_LOCAL_BUILDER: RefCell<Option<GraphBuilder>> = const { RefCell::new(None) };
 }
 
+use aleator_core::{ContextError, IntoAddress, Program};
+
+use super::distributions::ValueDistribution;
 use super::errors::AutodiffError;
 use super::values::{TrackedValue, TrackedValueImpl};
 use crate::infrastructure::ir::{Constraint, Expr, ExprId};
 use crate::infrastructure::ir::{Graph, GraphBuilder};
-use aleator_distributions::{Distribution, DistributionInfo, NormalParams};
-use aleator_model::{Context, ContextError, Program};
 
 /// Execution mode for the gradient context.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -371,10 +372,18 @@ impl GradientContext {
     ///
     /// # Errors
     /// Returns error if observation fails or distribution is invalid.
-    pub fn observe_distribution<D>(&mut self, value: &TrackedValue, distribution: &D) -> Result<(), AutodiffError>
+    pub fn observe_distribution<A, D>(
+        &mut self,
+        address: A,
+        value: &TrackedValue,
+        distribution: &D,
+    ) -> Result<(), AutodiffError>
     where
-        D: Distribution<Value = TrackedValue>,
+        A: IntoAddress,
+        D: ValueDistribution,
     {
+        let _addr = address.into_address();
+
         match self.mode {
             ExecutionMode::Execution => {
                 // Compute log probability of observing this value
@@ -392,13 +401,8 @@ impl GradientContext {
                     };
 
                     // Get distribution parameters
-                    if let Ok(info) = distribution.dist_info() {
-                        let params = info.parameters;
-                    } else {
-                        return Err(AutodiffError::InternalError(
-                            "Failed to retrieve distribution information".to_string(),
-                        ));
-                    }
+                    let info = distribution.dist_info();
+                    let params = &info.params;
 
                     // Convert parameters to nodes
                     let param_nodes: Vec<ExprId> = params
@@ -438,9 +442,8 @@ impl GradientContext {
 }
 
 // GradientContext has its own sample/observe methods that work with Value types
-impl Context for GradientContext {
-    type Output = TrackedValue;
-
+// It does NOT implement aleator_core::Context to maintain complete decoupling
+impl GradientContext {
     /// Sample a value from a distribution, returning a Value for autodiff.
     ///
     /// This mirrors the `Context::sample` interface but works with Value types
@@ -449,11 +452,13 @@ impl Context for GradientContext {
     /// # Errors
     /// Returns `ContextError` if the distribution parameters are invalid or
     /// if sampling fails due to numerical issues.
-    pub fn sample<D>(&mut self, distribution: &D) -> Result<TrackedValue, ContextError>
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<TrackedValue, ContextError>
     where
-        D: Distribution<Value = Self::Output>,
+        A: IntoAddress,
+        D: ValueDistribution,
     {
-        #[allow(clippy::arithmetic_side_effects)] // param_counter is bounded by model size
+        let _addr = address.into_address();
+
         match self.mode {
             ExecutionMode::Execution => {
                 // Normal execution: sample a real value
@@ -462,7 +467,12 @@ impl Context for GradientContext {
                 // Add prior log probability
                 let prior_log_prob = distribution.log_prob(value);
                 self.log_prob += prior_log_prob.as_f64();
-                self.param_counter += 1;
+
+                #[allow(clippy::arithmetic_side_effects)] // param_counter is bounded by model size
+                {
+                    self.param_counter += 1;
+                }
+
                 Ok(value)
             }
             ExecutionMode::Recording => {
@@ -493,112 +503,6 @@ impl Context for GradientContext {
         }
     }
 
-    /// Observe a value from a distribution (condition on data).
-    ///
-    /// This mirrors the `Context::observe` interface but works with our Value-based
-    /// distribution system for automatic differentiation.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the distribution parameters are invalid or
-    /// if the observation value is outside the distribution's support.
-    pub fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution,
-    {
-        match self.mode {
-            ExecutionMode::Execution => {
-                // Normal execution: compute log probability
-                let log_prob = distribution.log_prob(TrackedValue::immediate(value));
-                self.log_prob += log_prob.as_f64();
-                Ok(())
-            }
-            ExecutionMode::Recording => {
-                // Recording mode: add observation to graph
-                // First try thread-local builder (when inside record_program), then context builder
-                THREAD_LOCAL_BUILDER.with(|tl| -> Result<(), ContextError> {
-                    let mut tl_guard = tl.borrow_mut();
-                    if let Some(ref mut builder) = tl_guard.as_mut() {
-                        // Using thread-local builder (inside record_program)
-                        Self::observe_with_builder(builder, distribution, value)
-                    } else {
-                        // Using context builder (direct recording mode)
-                        drop(tl_guard); // Release thread-local borrow first
-                        let mut guard = self.graph_builder.borrow_mut();
-                        if let Some(ref mut builder) = guard.as_mut() {
-                            Self::observe_with_builder(builder, distribution, value)
-                        } else {
-                            Err(ContextError::InvalidState("No graph builder available".to_string()))
-                        }
-                    }
-                })
-            }
-        }
-    }
-
-    /// Add an arbitrary log probability contribution.
-    ///
-    /// This method adds a custom log probability value to the total, enabling
-    /// models that cannot be expressed using standard distributions alone.
-    /// The log probability can be a computed Value that participates in autodiff.
-    ///
-    /// # Performance
-    ///
-    /// - Execution mode: Direct f64 addition (~2ns)
-    /// - Recording mode: Creates factor node in graph for gradient computation
-    ///
-    /// # Errors
-    ///
-    /// Returns `ContextError` if:
-    /// - The log probability is non-finite in execution mode
-    /// - Graph builder is not available in recording mode
-    #[inline]
-    pub fn factor(&mut self, log_prob: TrackedValue) -> Result<(), ContextError> {
-        match self.mode {
-            ExecutionMode::Execution => {
-                // In execution mode, add to accumulated log probability
-                let log_prob_val = log_prob.as_f64();
-
-                // Validate that the log probability is finite
-                if !log_prob_val.is_finite() {
-                    return Err(ContextError::Custom(format!(
-                        "Factor log probability must be finite, got: {log_prob_val}"
-                    )));
-                }
-
-                self.log_prob += log_prob_val;
-                Ok(())
-            }
-            ExecutionMode::Recording => {
-                // In recording mode, add factor node to computation graph
-                let mut guard = self.graph_builder.borrow_mut();
-                if let Some(ref mut builder) = guard.as_mut() {
-                    // Create factor operation in the graph
-                    // This allows the log probability to be differentiated
-                    match log_prob.0 {
-                        TrackedValueImpl::Immediate(val) => {
-                            // For immediate values, add as a constant contribution
-                            // This will be included in the total log prob during graph evaluation
-                            let const_node = builder.add_expression(Expr::Constant(val), vec![]);
-                            builder.add_expression(Expr::Factor, vec![const_node]);
-                        }
-                        TrackedValueImpl::Expr(id) => {
-                            // For computed values, add the factor operation
-                            // This preserves the gradient flow through the computation
-                            builder.add_expression(Expr::Factor, vec![id]);
-                        }
-                    }
-                    Ok(())
-                } else {
-                    Err(ContextError::InvalidState(
-                        "Graph builder not initialized in recording mode".to_string(),
-                    ))
-                }
-            }
-        }
-    }
-}
-
-impl GradientContext {
     /// Helper method to handle sampling logic with a `GraphBuilder`.
     fn sample_with_builder<D>(
         param_counter: &mut usize,
@@ -607,7 +511,7 @@ impl GradientContext {
         distribution: &D,
     ) -> Result<TrackedValue, ContextError>
     where
-        D: Distribution,
+        D: ValueDistribution,
     {
         // Get distribution type and parameters
         let info = distribution.dist_info();
@@ -721,7 +625,7 @@ impl GradientContext {
     /// Helper method to handle observation logic with a `GraphBuilder`.
     fn observe_with_builder<D>(builder: &mut GraphBuilder, distribution: &D, value: f64) -> Result<(), ContextError>
     where
-        D: Distribution,
+        D: ValueDistribution,
     {
         // Get distribution type and parameters
         let info = distribution.dist_info();
@@ -780,6 +684,51 @@ impl GradientContext {
         Ok(())
     }
 
+    /// Observe a value from a distribution (condition on data).
+    ///
+    /// This mirrors the `Context::observe` interface but works with our Value-based
+    /// distribution system for automatic differentiation.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the distribution parameters are invalid or
+    /// if the observation value is outside the distribution's support.
+    pub fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+        D: ValueDistribution,
+    {
+        let _addr = address.into_address();
+
+        match self.mode {
+            ExecutionMode::Execution => {
+                // Normal execution: compute log probability
+                let log_prob = distribution.log_prob(TrackedValue::immediate(value));
+                self.log_prob += log_prob.as_f64();
+                Ok(())
+            }
+            ExecutionMode::Recording => {
+                // Recording mode: add observation to graph
+                // First try thread-local builder (when inside record_program), then context builder
+                THREAD_LOCAL_BUILDER.with(|tl| -> Result<(), ContextError> {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        // Using thread-local builder (inside record_program)
+                        Self::observe_with_builder(builder, distribution, value)
+                    } else {
+                        // Using context builder (direct recording mode)
+                        drop(tl_guard); // Release thread-local borrow first
+                        let mut guard = self.graph_builder.borrow_mut();
+                        if let Some(ref mut builder) = guard.as_mut() {
+                            Self::observe_with_builder(builder, distribution, value)
+                        } else {
+                            Err(ContextError::InvalidState("No graph builder available".to_string()))
+                        }
+                    }
+                })
+            }
+        }
+    }
+
     /// Observe multiple values from the same distribution using sufficient statistics.
     ///
     /// Efficiently observes many values that all follow the same distribution by
@@ -825,31 +774,24 @@ impl GradientContext {
     /// // }
     ///
     /// // Use observe_many for 1000x speedup:
-    /// ctx.observe_many(&normal(mu, sigma), &data)?;
+    /// ctx.observe_many("data", &normal(mu, sigma), &data)?;
     /// ```
-    pub fn observe_many<D, P: Copy + Send + Sync>(
-        &mut self,
-        distribution: &D,
-        values: &[f64],
-    ) -> Result<(), ContextError>
+    pub fn observe_many<A, D>(&mut self, address: A, distribution: &D, values: &[f64]) -> Result<(), ContextError>
     where
-        D: Distribution<Value = TrackedValue, Params = P>,
+        A: IntoAddress,
+        D: ValueDistribution,
     {
         if values.is_empty() {
             return Ok(());
         }
 
+        let _batch_address = address.into_address();
+
         match self.mode {
             ExecutionMode::Execution => {
                 // Execution mode: compute sufficient statistics for O(1) likelihood
-                let mut dist_type;
-                if let Ok(info) = distribution.dist_info() {
-                    dist_type = info.type_name;
-                } else {
-                    return Err(ContextError::Distribution(
-                        "Unable to retrieve distribution info".to_string(),
-                    ));
-                }
+                let info = distribution.dist_info();
+                let dist_type = info.type_name;
 
                 // Compute sufficient statistics and batch log probability
                 let total_log_prob = match dist_type {
@@ -865,14 +807,8 @@ impl GradientContext {
                             sum_of_squares,
                         } = stats
                         {
-                            if let NormalParams { mean: mu, std: sigma } = info.parameters {
-                                let mu = mean.as_f64();
-                                let sigma = std.as_f64();
-                            } else {
-                                return Err(ContextError::Custom(
-                                    "Normal stats should return Normal variant".to_string(),
-                                ));
-                            }
+                            let mu = info.params[0].as_f64();
+                            let sigma = info.params[1].as_f64();
 
                             // Batch likelihood: -n/2 * log(2π) - n*log(σ) - (Σx² - 2μΣx + nμ²)/(2σ²)
                             let n = count as f64;
@@ -904,7 +840,7 @@ impl GradientContext {
 
                             // Batch likelihood: n[α*log(β) - log(Γ(α))] + (α-1)*Σlog(x) - β*Σx
                             let n = count as f64;
-                            let log_gamma_alpha = aleator_math::log_gamma(alpha);
+                            let log_gamma_alpha = aleator_core::math::log_gamma(alpha);
 
                             Ok(beta.mul_add(
                                 -sum,
@@ -933,9 +869,9 @@ impl GradientContext {
 
                             // Batch likelihood: n[log(Γ(α+β)) - log(Γ(α)) - log(Γ(β))] + (α-1)*Σlog(x) + (β-1)*Σlog(1-x)
                             let n = count as f64;
-                            let log_beta_fn = aleator_math::log_gamma(alpha + beta)
-                                - aleator_math::log_gamma(alpha)
-                                - aleator_math::log_gamma(beta);
+                            let log_beta_fn = aleator_core::math::log_gamma(alpha + beta)
+                                - aleator_core::math::log_gamma(alpha)
+                                - aleator_core::math::log_gamma(beta);
 
                             Ok((beta - 1.0).mul_add(
                                 sum_of_log_complements,
@@ -1062,7 +998,7 @@ impl GradientContext {
                             // Same logic as above but with context builder
                             let info = distribution.dist_info();
                             let param_nodes: Vec<ExprId> = info
-                                .parameters
+                                .params
                                 .iter()
                                 .map(|p| match p.0 {
                                     TrackedValueImpl::Immediate(val) => {
@@ -1107,6 +1043,73 @@ impl GradientContext {
                         }
                     }
                 })
+            }
+        }
+    }
+
+    /// Add an arbitrary log probability contribution.
+    ///
+    /// This method adds a custom log probability value to the total, enabling
+    /// models that cannot be expressed using standard distributions alone.
+    /// The log probability can be a computed Value that participates in autodiff.
+    ///
+    /// # Performance
+    ///
+    /// - Execution mode: Direct f64 addition (~2ns)
+    /// - Recording mode: Creates factor node in graph for gradient computation
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The log probability is non-finite in execution mode
+    /// - Graph builder is not available in recording mode
+    #[inline]
+    pub fn factor<A>(&mut self, address: A, log_prob: TrackedValue) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+    {
+        let _addr = address.into_address();
+
+        match self.mode {
+            ExecutionMode::Execution => {
+                // In execution mode, add to accumulated log probability
+                let log_prob_val = log_prob.as_f64();
+
+                // Validate that the log probability is finite
+                if !log_prob_val.is_finite() {
+                    return Err(ContextError::Custom(format!(
+                        "Factor log probability must be finite, got: {log_prob_val}"
+                    )));
+                }
+
+                self.log_prob += log_prob_val;
+                Ok(())
+            }
+            ExecutionMode::Recording => {
+                // In recording mode, add factor node to computation graph
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
+                    // Create factor operation in the graph
+                    // This allows the log probability to be differentiated
+                    match log_prob.0 {
+                        TrackedValueImpl::Immediate(val) => {
+                            // For immediate values, add as a constant contribution
+                            // This will be included in the total log prob during graph evaluation
+                            let const_node = builder.add_expression(Expr::Constant(val), vec![]);
+                            builder.add_expression(Expr::Factor, vec![const_node]);
+                        }
+                        TrackedValueImpl::Expr(id) => {
+                            // For computed values, add the factor operation
+                            // This preserves the gradient flow through the computation
+                            builder.add_expression(Expr::Factor, vec![id]);
+                        }
+                    }
+                    Ok(())
+                } else {
+                    Err(ContextError::InvalidState(
+                        "Graph builder not initialized in recording mode".to_string(),
+                    ))
+                }
             }
         }
     }

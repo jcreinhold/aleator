@@ -4,8 +4,7 @@
 //! by compensating for global correlations between parameters.
 
 use crate::error::{NutsError, NutsResult};
-use aleator_math::CovarianceMatrix;
-use aleator_math::ParameterVector;
+use aleator_linalg::{CovarianceMatrix, ParameterVector};
 
 /// Mass matrix adaptation for NUTS.
 ///

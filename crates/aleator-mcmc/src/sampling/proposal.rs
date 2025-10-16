@@ -3,14 +3,13 @@
 //! This module implements the core proposal mechanisms for Metropolis-Hastings
 //! including normal proposals, bounded proposals, and exact discrete sampling.
 
-use crate::api::error::{MCMCError, ParameterNotFoundError, ProgramExecutionError};
+use crate::api::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
+use crate::distributions::compact::CompactDistribution;
 use crate::parameters::trace::ExecutionTrace;
 use crate::parameters::types::ProposalDelta;
 use crate::parameters::types::ScalarState;
 use crate::sampling::context::MCMCContext;
-use aleator_address::Address;
-use aleator_distributions::Distribution;
-use aleator_model::ContextError;
+use aleator_core::{Address, ContextError};
 use tracing::{debug, trace};
 
 /// Clamp a value to the valid range for a distribution.
@@ -21,19 +20,33 @@ use tracing::{debug, trace};
 /// - Bernoulli: {0, 1}
 /// - Categorical: {0, 1, ..., k-1}
 /// - Normal: (-∞, ∞)
-pub fn clamp_to_distribution_bounds(value: f64, distribution: &Distribution) -> f64 {
-    match distribution {
-        Distribution::Beta { .. } | Distribution::Uniform { .. } => {
+pub fn clamp_to_distribution_bounds(value: f64, distribution_type: &str, distribution: &CompactDistribution) -> f64 {
+    match distribution_type {
+        "Beta" | "Uniform" => {
             // Beta and Uniform need values in [0, 1]
             value.clamp(1e-8, 1.0 - 1e-8)
         }
-        Distribution::Gamma { .. } | Distribution::InverseGamma { .. } => {
-            // Gamma and InverseGamma need positive values
+        "Gamma" | "Exponential" => {
+            // Gamma and Exponential need positive values
             value.max(1e-8)
         }
-        Distribution::Bernoulli { .. } => {
+        "Bernoulli" => {
             // Bernoulli is binary, so map to 0 or 1
             if value >= 0.5 { 1.0 } else { 0.0 }
+        }
+        "Categorical" => {
+            // Categorical needs integer values in valid range
+            if let Some(k) = distribution.num_categories() {
+                // Ensure value is in [0, k-1]
+                value
+                    .abs()
+                    .rem_euclid(k as f64)
+                    .floor()
+                    .min((k.saturating_sub(1)) as f64)
+            } else {
+                // Fallback if not a categorical (shouldn't happen)
+                value.abs().floor()
+            }
         }
         _ => {
             // Normal and other unbounded distributions
@@ -68,18 +81,17 @@ pub fn evaluate_at_parameter<F>(
     program: &F,
     parameter_value: f64,
     template_trace: &mut ExecutionTrace,
-    parameter_address: Address,
-    ctx: &mut MCMCContext, // Reuse existing context instead of creating new
-) -> Result<(ScalarState, ProposalDelta), MCMCError>
+    parameter_address: &Address,
+) -> Result<(ScalarState, ProposalDelta), InferenceError>
 where
-    F: Fn(&mut MCMCContext) -> Result<(), ContextError>,
+    F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
 {
-    aleator_tracy::profile_zone!("mcmc_eval", {
+    aleator_core::profile_zone!("mcmc_eval", {
         // Create delta for potential rollback - O(1) operation
         let delta_start = std::time::Instant::now();
-        let delta = aleator_tracy::profile_zone!("delta_create", {
+        let delta = aleator_core::profile_zone!("delta_create", {
             template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
-                MCMCError::ParameterNotFound(ParameterNotFoundError {
+                InferenceError::ParameterNotFound(ParameterNotFoundError {
                     parameter: parameter_address.to_string(),
                     context: "in trace during proposal evaluation",
                 })
@@ -97,11 +109,11 @@ where
         // Update parameter value directly in trace
         // We use a dummy log_prob value since it will be recomputed during replay
         let apply_start = std::time::Instant::now();
-        aleator_tracy::profile_zone!("value_update", {
+        aleator_core::profile_zone!("value_update", {
             // Use the old log_prob temporarily - it will be updated during replay
             template_trace
                 .update_value(parameter_address, parameter_value, delta.old_log_prob)
-                .map_err(|_| MCMCError::Algorithm("Failed to update parameter value in trace".into()))?;
+                .map_err(|_| InferenceError::Algorithm("Failed to update parameter value in trace".into()))?;
         });
         let apply_duration = apply_start.elapsed();
 
@@ -116,15 +128,18 @@ where
             "Updated parameter value and reset total (replay will recompute)"
         );
 
-        // Reuse existing context instead of creating new - MAJOR PERFORMANCE WIN!
+        // Create replay context and run program with in-place trace modification
+        let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
+
         // Take ownership of trace temporarily for safe in-place modification
         let trace_for_replay = std::mem::take(template_trace);
 
         let replay_start = std::time::Instant::now();
-        let (modified_trace, _output) = aleator_tracy::profile_zone!("program_replay", {
-            ctx.replay_with_trace(trace_for_replay, |ctx| program(ctx))
+        let (modified_trace, _output) = aleator_core::profile_zone!("program_replay", {
+            replay_ctx
+                .replay_with_trace_inplace(trace_for_replay, |ctx| program(ctx))
                 .map_err(|e| {
-                    MCMCError::ProgramExecution(ProgramExecutionError {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
                         context: "Failed to run replay program",
                         source: Box::new(e),
                     })
@@ -179,12 +194,11 @@ pub fn evaluate_at_parameter_with_delta<F>(
     parameter_value: f64,
     template_trace: &mut ExecutionTrace,
     delta: ProposalDelta,
-    ctx: &mut MCMCContext, // Reuse existing context instead of creating new
-) -> Result<(ScalarState, ProposalDelta), MCMCError>
+) -> Result<(ScalarState, ProposalDelta), InferenceError>
 where
-    F: Fn(&mut MCMCContext) -> Result<(), ContextError>,
+    F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
 {
-    aleator_tracy::profile_zone!("mcmc_eval_optimized", {
+    aleator_core::profile_zone!("mcmc_eval_optimized", {
         trace!(
             parameter = %delta.address,
             "Using pre-computed delta (eliminated redundant hash lookup)"
@@ -193,11 +207,11 @@ where
         // Update parameter value directly in trace
         // We use a dummy log_prob value since it will be recomputed during replay
         let apply_start = std::time::Instant::now();
-        aleator_tracy::profile_zone!("value_update", {
+        aleator_core::profile_zone!("value_update", {
             // Use the old log_prob temporarily - it will be updated during replay
             template_trace
-                .update_value(delta.address, parameter_value, delta.old_log_prob)
-                .map_err(|_| MCMCError::Algorithm("Failed to update parameter value in trace".into()))?;
+                .update_value(&delta.address, parameter_value, delta.old_log_prob)
+                .map_err(|_| InferenceError::Algorithm("Failed to update parameter value in trace".into()))?;
         });
         let apply_duration = apply_start.elapsed();
 
@@ -212,15 +226,18 @@ where
             "Updated parameter value and reset total (replay will recompute)"
         );
 
-        // Reuse existing context instead of creating new - MAJOR PERFORMANCE WIN!
+        // Create replay context and run program with in-place trace modification
+        let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
+
         // Take ownership of trace temporarily for safe in-place modification
         let trace_for_replay = std::mem::take(template_trace);
 
         let replay_start = std::time::Instant::now();
-        let (modified_trace, _output) = aleator_tracy::profile_zone!("program_replay", {
-            ctx.replay_with_trace(trace_for_replay, |ctx| program(ctx))
+        let (modified_trace, _output) = aleator_core::profile_zone!("program_replay", {
+            replay_ctx
+                .replay_with_trace_inplace(trace_for_replay, |ctx| program(ctx))
                 .map_err(|e| {
-                    MCMCError::ProgramExecution(ProgramExecutionError {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
                         context: "Failed to run replay program",
                         source: Box::new(e),
                     })

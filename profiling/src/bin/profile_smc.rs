@@ -15,7 +15,7 @@
 
 use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator::{Context, auto, auto_indexed};
-use aleator_distributions::normal;
+use aleator_core::distributions::normal;
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -54,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up...");
     let smc = SMC::new();
     for _ in 0..100 {
-        drop(smc.run(program, &observations, &config)?);
+        let _ = smc.run(program, &observations, &config)?;
     }
 
     println!("Starting profiling...");

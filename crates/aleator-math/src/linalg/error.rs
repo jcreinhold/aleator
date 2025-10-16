@@ -29,14 +29,6 @@ pub enum LinalgError {
     /// Cholesky factor update failed.
     #[error("Cholesky update failed: {0}")]
     CholeskyUpdateFailed(&'static str),
-
-    /// Dimension mismatch between vectors/matrices.
-    #[error("Dimension mismatch: expected {expected}, got {actual}")]
-    DimensionMismatch { expected: usize, actual: usize },
-
-    /// Invalid parameter value.
-    #[error("Invalid parameter: {0}")]
-    InvalidParameter(Cow<'static, str>),
 }
 
 impl LinalgError {

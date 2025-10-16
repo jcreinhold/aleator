@@ -10,9 +10,9 @@
 
 #![allow(clippy::expect_used)]
 
-use aleator_distributions::distribution::{bernoulli, beta, gamma, normal, uniform};
-use aleator_distributions::sampling::new_rng_seeded;
-use aleator_mcmc::prelude::*;
+use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
+use aleator_core::sampling::new_rng_seeded;
+use aleator_mcmc::MCMCContext;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -80,6 +80,15 @@ fn bench_distribution_sampling(c: &mut Criterion) {
         });
     });
 
+    // Categorical distribution (discrete choices)
+    group.bench_function("categorical", |b| {
+        let dist = categorical(&[0.2, 0.3, 0.25, 0.25]);
+        b.iter(|| {
+            let sample = dist.sample(&mut rng);
+            black_box(sample)
+        });
+    });
+
     group.finish();
 }
 
@@ -110,8 +119,8 @@ fn bench_memory_allocation(c: &mut Criterion) {
                     let mut ctx = MCMCContext::with_capacity_hint(cap);
 
                     // Fill to capacity
-                    for _ in 0..black_box(cap) {
-                        let _sample = ctx.sample(&normal(0.0, 1.0));
+                    for i in 0..black_box(cap) {
+                        let _ = ctx.sample(("param", i), &normal(0.0, 1.0));
                     }
 
                     let stats = ctx.allocation_stats();
@@ -127,8 +136,8 @@ fn bench_memory_allocation(c: &mut Criterion) {
             let mut ctx = MCMCContext::new();
 
             // Add many parameters (causes reallocation)
-            for _ in 0..black_box(50) {
-                let _sample = ctx.sample(&normal(0.0, 1.0));
+            for i in 0..black_box(50) {
+                let _ = ctx.sample(("param", i), &normal(0.0, 1.0));
             }
 
             let stats = ctx.allocation_stats();

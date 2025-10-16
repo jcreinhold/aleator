@@ -13,7 +13,7 @@ use std::f64::consts::E;
 
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::{GradientContext, TrackedValue};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 
 /// Test model with logarithm of potentially negative values.
 #[derive(Clone)]

@@ -11,11 +11,11 @@
 //! - Zero allocations in hot paths
 //! - Cache-friendly memory layout
 
-use aleator::{
-    CoreDistribution as Distribution, bernoulli as core_bernoulli, beta as core_beta, categorical as core_categorical,
-    gamma as core_gamma, normal as core_normal, uniform as core_uniform,
+use aleator_core::distributions::{
+    Distribution, bernoulli as core_bernoulli, beta as core_beta, categorical as core_categorical, gamma as core_gamma,
+    normal as core_normal, uniform as core_uniform,
 };
-use aleator_distributions::sampling::{new_rng, new_rng_seeded};
+use aleator_core::sampling::{new_rng, new_rng_seeded};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -42,7 +42,7 @@ fn validate_numeric(value: f64, name: &str) -> PyResult<()> {
 #[pyclass(name = "Normal", module = "aleator")]
 #[derive(Clone)]
 pub struct PyNormal {
-    dist: aleator::Normal,
+    dist: aleator_core::distributions::Normal,
     pub mean: f64,
     pub std: f64,
 }
@@ -132,7 +132,7 @@ impl PyNormal {
 #[pyclass(name = "Beta", module = "aleator")]
 #[derive(Clone)]
 pub struct PyBeta {
-    dist: aleator::Beta,
+    dist: aleator_core::distributions::Beta,
     pub alpha: f64,
     pub beta: f64,
 }
@@ -214,7 +214,7 @@ impl PyBeta {
 #[pyclass(name = "Uniform", module = "aleator")]
 #[derive(Clone)]
 pub struct PyUniform {
-    dist: aleator::Uniform,
+    dist: aleator_core::distributions::Uniform,
     pub low: f64,
     pub high: f64,
 }
@@ -290,7 +290,7 @@ impl PyUniform {
 #[pyclass(name = "Gamma", module = "aleator")]
 #[derive(Clone)]
 pub struct PyGamma {
-    dist: aleator::Gamma,
+    dist: aleator_core::distributions::Gamma,
     pub shape: f64,
     pub rate: f64,
 }
@@ -371,7 +371,7 @@ impl PyGamma {
 #[pyclass(name = "Bernoulli", module = "aleator")]
 #[derive(Clone)]
 pub struct PyBernoulli {
-    dist: aleator::Bernoulli,
+    dist: aleator_core::distributions::Bernoulli,
     pub p: f64,
 }
 
@@ -437,7 +437,7 @@ impl PyBernoulli {
 #[pyclass(name = "Categorical", module = "aleator")]
 #[derive(Clone)]
 pub struct PyCategorical {
-    dist: aleator::Categorical,
+    dist: aleator_core::distributions::Categorical,
     pub probs_vec: Vec<f64>,
 }
 
@@ -533,42 +533,42 @@ impl PyCategorical {
 // Extension methods for use with PyContext
 impl PyNormal {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator::Normal {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Normal {
         &self.dist
     }
 }
 
 impl PyBeta {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator::Beta {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Beta {
         &self.dist
     }
 }
 
 impl PyUniform {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator::Uniform {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Uniform {
         &self.dist
     }
 }
 
 impl PyGamma {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator::Gamma {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Gamma {
         &self.dist
     }
 }
 
 impl PyBernoulli {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator::Bernoulli {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Bernoulli {
         &self.dist
     }
 }
 
 impl PyCategorical {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator::Categorical {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Categorical {
         &self.dist
     }
 }

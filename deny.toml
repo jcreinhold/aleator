@@ -65,7 +65,17 @@ deny = [
 ]
 
 # Certain crates/versions that will be skipped when doing duplicate detection
-skip = ["bitflags", "gimli", "itertools", "windows-sys", "windows-targets", "windows_x86_64_gnu", "windows_x86_64_msvc"]
+skip = [
+  "bitflags",
+  "gimli",
+  "itertools",
+  "regex-automata",
+  "regex-syntax",
+  "windows-sys",
+  "windows-targets",
+  "windows_x86_64_gnu",
+  "windows_x86_64_msvc",
+]
 
 # Similarly to `skip` allows you to skip certain crates from being checked
 skip-tree = []

@@ -1,59 +1,57 @@
-//! Random Scan MCMC sampling with automatic tuning and diagnostics.
+//! MCMC sampling with automatic tuning and diagnostics.
 //!
 //! ## Why We Built This
 //!
 //! We needed MCMC that scales to thousands of parameters while maintaining
 //! numerical stability. Existing solutions either required tensor backends
-//! (slow for scalar models) or had poor mixing for complex models.
+//! (slow for scalar models) or lacked adaptive tuning (poor mixing).
 //!
 //! ## Design Choices
 //!
-//! We chose Random Scan Metropolis-Hastings because it:
+//! We chose Metropolis-Hastings with RAM adaptation because it:
 //! - Works with any likelihood (no gradients required)
-//! - Updates one parameter at a time (memory efficient, O(n))
-//! - Handles discrete and continuous parameters
+//! - Adapts proposal covariance during sampling
 //! - Parallelizes naturally across chains
 //! - Provides convergence diagnostics (R̂, ESS)
 //!
-//! For multivariate adaptive MCMC, see the `aleator-ram` crate.
+//! We rejected HMC/NUTS because gradient computation adds complexity
+//! that many models don't need.
 //!
 //! ## Usage
 //!
 //! ```rust,ignore
-//! use aleator_mcmc::{mcmc, MCMCConfig};
+//! use aleator_mcmc::prelude::*;
 //!
-//! // Simple usage with defaults
-//! let result = mcmc(model)?;
-//!
-//! // Advanced usage with configuration
 //! let config = MCMCConfig::new()
 //!     .with_samples(10_000)
 //!     .with_chains(4);
-//! let result = mcmc_with_config(model, config)?;
 //!
-//! // Access results by parameter position
-//! let posterior_samples = result.parameter_at(0);
-//! if result.converged() {
-//!     println!("Chains converged! R̂ < 1.01");
+//! let sampler = MetropolisHastings::new(1.0)?;
+//! let result = sampler.sample(model, config)?;
+//!
+//! if result.has_converged() {
+//!     println!("Posterior mean: {:.3}", result.samples().mean());
 //! }
 //! ```
 
+mod adaptation;
 pub mod api;
 mod chains;
-pub mod mathematical;
+mod distributions;
 mod parameters;
-mod proposals;
 mod sampling;
 
-// =============================================================================
-// Public API - Everything flows through the api module for clarity
-// =============================================================================
+// Public API - minimal surface area for maximum functionality
+pub use api::config::InitMethod;
+pub use api::{InferenceError, MCMCConfig, MCMCResult, MCMCSampler};
+pub use sampling::{MCMCContext, MetropolisHastings};
 
-// Primary entry point
-pub use api::mcmc;
+// Re-export types referenced by public methods
+pub use adaptation::{AdaptiveMode, RAMConfig, RAMConfigBuilder};
+pub use api::result::{ParameterMetadata, ParameterSamples};
 
-// Core types
-pub use api::{InitMethod, MCMCConfig, MCMCContext, MCMCError, MCMCResult};
+// Re-export core types for convenience
+pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};
 
 /// Prelude with common imports.
 ///
@@ -61,12 +59,18 @@ pub use api::{InitMethod, MCMCConfig, MCMCContext, MCMCError, MCMCResult};
 /// use aleator_mcmc::prelude::*;
 /// ```
 pub mod prelude {
-    // Legacy MCMC API
-    pub use crate::{MCMCConfig, MCMCContext, MCMCError, MCMCResult, mcmc};
+    pub use crate::{InferenceError, MCMCConfig, MCMCContext, MCMCResult, MetropolisHastings};
+    pub use aleator_core::{Program, auto};
+}
 
-    // Mathematical framework integration
-    pub use crate::mathematical::{MCMCCapability, MathematicalMCMCContext};
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    // Core mathematical framework
-    pub use aleator_model::{Context, ContextError, Program};
+    #[test]
+    fn test_mcmc_imports() {
+        // Basic smoke test to ensure all modules compile
+        let _ = MCMCConfig::new();
+        // Sampler is created via sample() function now
+    }
 }

@@ -16,25 +16,22 @@ workspace = true
 
 [features]
 benchmark-mode = []
+default = ["derive"]
 derive = ["dep:aleator-derive"]
 detailed-tracing = []
-macros = ["dep:aleator-macros"]
-simd = ["aleator-autodiff/simd", "aleator-math/simd"]
-tracy = ["aleator-mcmc/tracy", "aleator-tracy/tracy"]
+simd = ["aleator-autodiff/simd", "aleator-linalg/simd", "dep:aleator-simd"]
+tracy = ["aleator-core/tracy", "aleator-mcmc/tracy"]
 
 [dependencies]
-aleator-address = { workspace = true }
 aleator-autodiff = { workspace = true }
+aleator-core = { workspace = true }
 aleator-derive = { workspace = true, optional = true }
 aleator-diagnostics = { workspace = true }
-aleator-distributions = { workspace = true }
 aleator-forward = { workspace = true }
-aleator-macros = { workspace = true, optional = true }
-aleator-math = { workspace = true }
+aleator-linalg = { workspace = true }
 aleator-mcmc = { workspace = true }
-aleator-model = { workspace = true }
 aleator-nuts = { workspace = true }
+aleator-simd = { workspace = true, optional = true }
 aleator-smc = { workspace = true }
-aleator-tracy = { workspace = true }
 fastrand = { workspace = true }
 thiserror = { workspace = true }

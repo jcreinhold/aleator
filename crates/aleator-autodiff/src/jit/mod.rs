@@ -33,11 +33,11 @@
 //! - Benchmarked to verify performance benefits (10-100x speedup over tape-based autodiff)
 //! - All unsafe operations are encapsulated in helper functions with clear contracts
 
-#![allow(unsafe_code)] // Allow unsafe operations in JIT module
-
 // Allow certain clippy warnings that are safe in this context
-#![allow(clippy::arithmetic_side_effects)] // Mathematical operations are core to autodiff
-#![allow(clippy::indexing_slicing)] // Array access is bounds-checked by construction
+#![allow(
+    clippy::arithmetic_side_effects,  // Mathematical operations are core to autodiff
+    clippy::indexing_slicing,  // Array access is bounds-checked by construction
+)]
 
 // Internal modules - all private to hide unsafe implementation
 mod ir_compiler;

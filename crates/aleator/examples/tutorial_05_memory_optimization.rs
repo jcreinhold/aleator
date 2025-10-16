@@ -5,7 +5,7 @@
 
 use aleator::IntoAddress;
 use aleator::metropolis_hastings::MCMCContext;
-use aleator_distributions::normal;
+use aleator_core::distributions::normal;
 use std::time::Instant;
 
 fn main() {

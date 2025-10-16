@@ -8,7 +8,7 @@
 
 use aleator_autodiff::CompilerConfig;
 use aleator_autodiff::api::{GradientComputer, TrackedValue, distributions::uniform};
-use aleator_model::{ContextError, Program};
+use aleator_core::{ContextError, Program};
 
 #[derive(Clone)]
 struct SumOfParameters {

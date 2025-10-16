@@ -2,8 +2,9 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::normal;
-use aleator_model::Context;
+use aleator_core::Context;
+use aleator_core::auto_indexed;
+use aleator_core::normal;
 use aleator_smc::{SMC, SMCConfig, SMCContext};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -20,8 +21,9 @@ fn bench_addressing(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("format", size), &size, |b, &n| {
             b.iter(|| {
                 let mut ctx = SMCContext::new();
-                for _ in 0..n {
-                    ctx.sample(&normal(0.0, 1.0)).unwrap();
+                for i in 0..n {
+                    let addr = format!("x_{i}");
+                    ctx.sample(addr, &normal(0.0, 1.0)).unwrap();
                 }
             });
         });
@@ -30,8 +32,8 @@ fn bench_addressing(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("auto_indexed", size), &size, |b, &n| {
             b.iter(|| {
                 let mut ctx = SMCContext::new();
-                for _ in 0..n {
-                    ctx.sample(&normal(0.0, 1.0)).unwrap();
+                for i in 0..n {
+                    ctx.sample(auto_indexed(i), &normal(0.0, 1.0)).unwrap();
                 }
             });
         });
@@ -51,9 +53,9 @@ fn bench_trace_cloning(c: &mut Criterion) {
             let mut ctx = SMCContext::new();
 
             // Populate trace
-            for _ in 0..n {
-                ctx.sample(&normal(0.0, 1.0)).unwrap();
-                ctx.observe(&normal(0.0, 0.5), 0.0).unwrap();
+            for i in 0..n {
+                ctx.sample(auto_indexed(i), &normal(0.0, 1.0)).unwrap();
+                ctx.observe(auto_indexed(i), &normal(0.0, 0.5), 0.0).unwrap();
             }
 
             let trace = ctx.clone_trace();
@@ -85,17 +87,17 @@ fn bench_smc_algorithm(c: &mut Criterion) {
 
                 let result = smc
                     .run(
-                        |ctx, _obs, prev_state: Option<&f64>, _| {
+                        |ctx, _obs, prev_state: Option<&f64>, t| {
                             let state = if let Some(&prev) = prev_state {
                                 // Transition: x_t = 0.9 * x_{t-1} + noise
-                                ctx.sample(&normal(0.9 * prev, 0.1))?
+                                ctx.sample(auto_indexed(t), &normal(0.9 * prev, 0.1))?
                             } else {
                                 // Initial state
-                                ctx.sample(&normal(0.0, 1.0))?
+                                ctx.sample(auto_indexed(0), &normal(0.0, 1.0))?
                             };
 
                             // Observation: y_t = x_t + noise
-                            ctx.observe(&normal(state, 0.5), 0.0)?;
+                            ctx.observe(auto_indexed(t), &normal(state, 0.5), 0.0)?;
 
                             Ok(state)
                         },
@@ -122,7 +124,7 @@ fn bench_memory_efficiency(c: &mut Criterion) {
 
             // Add 100 sites
             for i in 0..100 {
-                ctx.sample(&normal(f64::from(i), 1.0)).unwrap();
+                ctx.sample(auto_indexed(i), &normal(i as f64, 1.0)).unwrap();
             }
 
             let trace = ctx.clone_trace();

@@ -1,9 +1,6 @@
 [package]
 authors.workspace = true
-categories = ["profiling"]
-description = "A profiling crate for Aleator"
 edition.workspace = true
-keywords = ["profiling"]
 license.workspace = true
 name = "aleator-profiling"
 publish = false
@@ -15,12 +12,11 @@ workspace = true
 
 [features]
 simd = ["aleator/simd"]
-tracy = ["aleator/tracy"]
+tracy = ["aleator-core/tracy", "aleator/tracy"]
 
 [dependencies]
 aleator = { path = "../crates/aleator" }
-aleator-distributions = { path = "../crates/aleator-distributions" }
-aleator-model = { path = "../crates/aleator-model" }
+aleator-core = { path = "../crates/aleator-core" }
 num_cpus = "1.17"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
 

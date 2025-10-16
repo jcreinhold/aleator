@@ -1,0 +1,112 @@
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+
+/// Uniform distribution over [min, max).
+///
+/// Every value in the range has equal probability.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{Uniform, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let uniform = Uniform::new(0.0, 1.0);
+/// let mut rng = new_rng();
+/// let sample = uniform.sample(&mut rng);
+/// assert!((0.0..1.0).contains(&sample));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Uniform {
+    min: f64,
+    max: f64,
+    /// Precomputed width for efficiency
+    width: f64,
+    /// Precomputed -log(width) for `log_prob`
+    neg_log_width: f64,
+}
+
+impl Uniform {
+    /// Create a new uniform distribution.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `min >= max`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(min: f64, max: f64) -> Self {
+        Self::try_new(min, max).expect("Invalid Uniform distribution parameters")
+    }
+
+    /// Try to create a new uniform distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `min >= max`.
+    pub fn try_new(min: f64, max: f64) -> Result<Self, DistributionError> {
+        if min >= max {
+            return Err(DistributionError::InvalidParameter(format!(
+                "min must be less than max, got [{min}, {max})"
+            )));
+        }
+        let width = max - min;
+        Ok(Self {
+            min,
+            max,
+            width,
+            neg_log_width: -(width.ln()),
+        })
+    }
+
+    /// Standard uniform distribution over [0, 1).
+    #[must_use]
+    pub const fn standard() -> Self {
+        Self {
+            min: 0.0,
+            max: 1.0,
+            width: 1.0,
+            neg_log_width: 0.0, // -ln(1) = 0
+        }
+    }
+
+    /// Get the minimum parameter.
+    #[must_use]
+    #[inline]
+    pub const fn min(&self) -> f64 {
+        self.min
+    }
+
+    /// Get the maximum parameter.
+    #[must_use]
+    #[inline]
+    pub const fn max(&self) -> f64 {
+        self.max
+    }
+}
+
+impl Distribution for Uniform {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Direct transformation: min + width * U(0,1)
+        let u = rng.f64();
+        u.mul_add(self.width, self.min)
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        if value >= self.min && value < self.max {
+            self.neg_log_width
+        } else {
+            f64::NEG_INFINITY
+        }
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Uniform", [self.min, self.max, 0.0, 0.0], 2, Some(type_ids::UNIFORM))
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Uniform"
+    }
+}

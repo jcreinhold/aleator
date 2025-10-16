@@ -9,14 +9,13 @@
 //! - **Debugging**: Helps identify subtle bugs in samplers
 //! - **Benchmarking**: Tests fundamental operations without approximation error
 
-use aleator_address::{auto, auto_indexed};
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{beta, gamma, normal};
 use aleator_autodiff::api::values::TrackedValue;
-use aleator_math::ParameterVector;
+use aleator_core::Program;
+use aleator_core::{ContextError, auto, auto_indexed};
+use aleator_linalg::ParameterVector;
 use aleator_mcmc::MCMCContext;
-use aleator_model::ContextError;
-use aleator_model::Program;
 
 use super::runner::{MhBenchmarkModel, NutsBenchmarkModel};
 
@@ -132,7 +131,7 @@ impl MhBenchmarkModel for BetaBernoulliModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::{bernoulli, beta};
+            use aleator_core::distributions::{bernoulli, beta};
 
             // Sample theta from prior
             let theta = ctx.sample(auto(), &beta(model.alpha_prior, model.beta_prior))?;
@@ -262,7 +261,7 @@ impl MhBenchmarkModel for NormalNormalModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::normal;
+            use aleator_core::distributions::normal;
 
             // Sample mu from prior
             let mu = ctx.sample(auto(), &normal(model.prior_mean, model.prior_std))?;
@@ -393,7 +392,7 @@ impl MhBenchmarkModel for GammaExponentialModel {
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync> {
         let model = self.clone();
         Box::new(move |ctx| {
-            use aleator_distributions::{exponential, gamma};
+            use aleator_core::distributions::{exponential, gamma};
 
             // Sample lambda from prior
             let lambda = ctx.sample(auto(), &gamma(model.alpha_prior, model.beta_prior))?;

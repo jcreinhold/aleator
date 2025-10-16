@@ -25,7 +25,7 @@
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{CoreDistribution, auto, auto_indexed};
-use aleator_distributions::{gamma, normal};
+use aleator_core::distributions::{gamma, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -38,7 +38,7 @@ use std::io::Write;
 /// - Global precision and observation precision
 ///
 /// Such correlations make standard MH inefficient but are handled well by RAM.
-fn correlated_hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, aleator_model::ContextError> {
+fn correlated_hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
     // Global hyperparameters (these will be correlated in the posterior)
     let global_mean = ctx.sample(auto(), &normal(0.0, 2.0))?;
     let global_precision = ctx.sample(auto(), &gamma(1.0, 1.0))?; // Rate parameterization

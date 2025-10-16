@@ -23,38 +23,36 @@
 //! ```rust,ignore
 //! use aleator_smc::prelude::*;
 //!
-//! // Simple usage with defaults
-//! let result = smc(model, &observations, SMCConfig::default())?;
-//!
-//! // Advanced usage with configuration
 //! let config = SMCConfig::new(1000)
-//!     .resampling_threshold(0.5);
-//! let result = smc(model, &observations, config)?;
+//!     .with_resampling_threshold(0.5);
+//!
+//! let smc = SMC::new();
+//! let result = smc.run(model, &observations, config)?;
 //!
 //! println!("Marginal likelihood: {:.3}", result.log_marginal_likelihood.exp());
 //! ```
 
 pub mod api;
+pub(crate) mod models;
 pub(crate) mod particles;
-pub(crate) mod resampling;
-pub(crate) mod sampling;
+mod resampling;
+mod sampling;
 
-// =============================================================================
-// Public API - Everything flows through the api module for clarity
-// =============================================================================
-
-// Primary entry point functions
-pub use api::{smc, smc_default};
-
-// Core types
+// Public API - minimal surface area for maximum functionality
 pub use api::{SMCConfig, SMCError, SMCResult};
-pub use sampling::SMCContext;
+pub use sampling::{SMC, SMCContext, StreamingSMC};
 
-// Re-export ResamplingMethod since it's part of SMCConfig's public interface
+// Re-export types needed by public methods
 pub use api::config::ResamplingMethod;
+pub use api::result::SMCStep;
 
-// Advanced use: direct access to samplers for streaming/custom use cases
-pub use sampling::{SMC, StreamingSMC};
+// Advanced types for specialized use cases (tests, custom implementations)
+pub use models::dynamic::DynamicModelAdapter;
+pub use particles::storage as engine;
+pub use particles::storage::{SMCTrace, TimeIndexedGenerator, TraceGenerator}; // Backward compatibility alias for tests
+
+// Re-export core types for convenience
+pub use aleator_core::{Program, auto};
 
 /// Prelude with common imports.
 ///
@@ -62,8 +60,8 @@ pub use sampling::{SMC, StreamingSMC};
 /// use aleator_smc::prelude::*;
 /// ```
 pub mod prelude {
-    pub use crate::{SMCConfig, SMCContext, SMCError, SMCResult, smc, smc_default};
-    pub use aleator_model::{Context, ContextError, Program};
+    pub use crate::{SMC, SMCConfig, SMCContext, SMCError, SMCResult, StreamingSMC};
+    pub use aleator_core::{Program, auto};
 }
 
 #[cfg(test)]

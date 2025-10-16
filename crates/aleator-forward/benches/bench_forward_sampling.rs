@@ -1,166 +1,179 @@
-//! Forward sampling benchmarks using the mathematical framework.
+//! Forward sampling benchmarks - non-MCMC inference methods.
 //!
-//! This benchmark suite tests forward sampling performance using the
-//! label-based mathematical framework with R, I, P, G mappings.
+//! This benchmark suite tests forward sampling and other non-MCMC inference
+//! approaches that complement Metropolis-Hastings sampling:
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+//!
+//! 1. **Prior Sampling**: Forward sampling from prior distributions
+//! 2. **Conditional Sampling**: Sampling conditioned on partial observations
+//! 3. **Importance Sampling**: Weighted sampling for posterior approximation
+//! 4. **Throughput Analysis**: High-volume sampling performance
 
-use aleator_distributions::{bernoulli, beta, gamma, normal};
-use aleator_forward::{ForwardConfig, forward};
-use aleator_model::{Context, ContextError, Program};
+use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal};
+use aleator_core::sampling::new_rng_seeded;
+use aleator_core::{Context, ContextError};
+use aleator_forward::{ForwardSamplingContext, auto};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
 
 // ============================================================================
-// Forward Sampling Models using Mathematical Framework
+// Forward Sampling Models
 // ============================================================================
 
-/// Simple prior sampling model - demonstrates basic label-based sampling.
-struct PriorSamplingModel;
+/// Simple prior sampling model - no observations.
+///
+/// Tests pure forward sampling performance without MCMC overhead.
+fn prior_sampling_model(ctx: &mut ForwardSamplingContext) -> Result<f64, ContextError> {
+    let theta = ctx.sample(auto(), &beta(2.0, 3.0))?;
+    let mu = ctx.sample(auto(), &normal(theta, 1.0))?;
+    let sigma = ctx.sample(auto(), &gamma(2.0, 1.0))?;
 
-impl Program for PriorSamplingModel {
-    type Output = f64;
-
-    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        let theta = ctx.sample_named("theta", &beta(2.0, 3.0))?;
-        let mu = ctx.sample_named("mu", &normal(theta, 1.0))?;
-        let sigma = ctx.sample_named("sigma", &gamma(2.0, 1.0))?;
-
-        // No observations - just sample from prior
-        Ok(sigma.mul_add(theta, mu))
-    }
+    // No observations - just sample from prior
+    Ok(sigma.mul_add(theta, mu))
 }
 
-/// Multi-parameter prior sampling with hierarchical structure.
-struct HierarchicalPriorModel;
+/// Multi-parameter prior sampling with dependencies.
+///
+/// Tests forward sampling with parameter hierarchies.
+fn hierarchical_prior_model(ctx: &mut ForwardSamplingContext) -> Result<f64, ContextError> {
+    // Global hyperparameters
+    let mu_global = ctx.sample(auto(), &normal(0.0, 5.0))?;
+    let tau_global = ctx.sample(auto(), &gamma(2.0, 1.0))?;
 
-impl Program for HierarchicalPriorModel {
-    type Output = f64;
+    let mut group_means = Vec::new();
 
-    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        // Global hyperparameters
-        let mu_global = ctx.sample_named("mu_global", &normal(0.0, 5.0))?;
-        let tau_global = ctx.sample_named("tau_global", &gamma(2.0, 1.0))?;
+    // Group-level parameters (8 groups)
+    for g in 0..8 {
+        let mu_g = ctx.sample(("mu_group", g), &normal(mu_global, tau_global))?;
+        group_means.push(mu_g);
 
-        let mut group_means = Vec::new();
-
-        // Group-level parameters (8 groups)
-        for g in 0..8 {
-            let group_name = Box::leak(format!("mu_g_{g}").into_boxed_str());
-            let mu_g = ctx.sample_named(group_name, &normal(mu_global, tau_global))?;
-            group_means.push(mu_g);
-
-            // Individual-level parameters (5 per group)
-            for i in 0..5 {
-                let ind_name = Box::leak(format!("ind_{g}_{i}").into_boxed_str());
-                ctx.sample_named(ind_name, &normal(mu_g, 1.0))?;
-            }
+        // Individual-level parameters (5 per group)
+        for i in 0..5 {
+            let addr = format!("individual_{g}_{i}");
+            let _individual = ctx.sample(addr, &normal(mu_g, 1.0))?;
         }
-
-        Ok(group_means.iter().sum::<f64>() / group_means.len() as f64)
     }
+
+    Ok(group_means.iter().sum::<f64>() / group_means.len() as f64)
 }
 
-/// Mixed-type sampling model - tests strongly-typed operations.
-struct MixedTypeModel;
+/// Conditional sampling model - some parameters fixed.
+///
+/// Tests performance when some parameters are injected rather than sampled.
+fn conditional_sampling_model(ctx: &mut ForwardSamplingContext) -> Result<f64, ContextError> {
+    // These would be set via parameter injection in real usage
+    let theta = ctx.sample(auto(), &beta(2.0, 2.0))?;
+    let sigma = ctx.sample(auto(), &gamma(1.0, 1.0))?;
 
-impl Program for MixedTypeModel {
-    type Output = f64;
-
-    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        // Boolean parameter
-        let use_adjustment = ctx.sample_named("use_adjustment", &bernoulli(0.7))?;
-
-        // Continuous parameter
-        let base_value = ctx.sample_named("base_value", &normal(0.0, 1.0))?;
-
-        // Apply adjustment based on boolean
-        let adjustment = if use_adjustment > 0.5 {
-            ctx.sample_named("adjustment", &normal(0.5, 0.1))?
-        } else {
-            0.0
-        };
-
-        Ok(base_value + adjustment)
+    // Generate multiple dependent samples
+    let mut sum = 0.0;
+    for i in 0..10 {
+        let value = ctx.sample(("value", i), &normal(theta, sigma))?;
+        sum += value;
     }
+
+    Ok(sum / 10.0)
 }
 
 // ============================================================================
 // Benchmark Functions
 // ============================================================================
 
-/// Benchmark pure prior sampling performance using mathematical framework.
+/// Benchmark pure prior sampling performance.
+///
+/// This establishes the baseline for forward sampling without any
+/// MCMC overhead or proposal mechanisms.
 fn bench_prior_sampling(c: &mut Criterion) {
-    let mut group = c.benchmark_group("mathematical_prior_sampling");
-    group.measurement_time(Duration::from_secs(10));
+    let mut group = c.benchmark_group("forward_prior_sampling");
+    group.measurement_time(Duration::from_secs(15));
     group.sample_size(30);
 
     // Simple prior sampling
     group.bench_function("simple_prior", |b| {
         b.iter(|| {
-            let result = forward(
-                PriorSamplingModel,
-                ForwardConfig {
-                    num_samples: black_box(1000),
-                    seed: Some(42),
-                },
-            )
-            .unwrap();
+            let mut samples = Vec::new();
 
-            black_box(result.samples.len())
+            for _ in 0..black_box(1000) {
+                let mut ctx = ForwardSamplingContext::with_seed(42);
+                let sample = prior_sampling_model(&mut ctx).unwrap();
+                samples.push(sample);
+            }
+
+            black_box(samples.len())
         });
     });
 
     // Hierarchical prior sampling
     group.bench_function("hierarchical_prior", |b| {
         b.iter(|| {
-            let result = forward(
-                HierarchicalPriorModel,
-                ForwardConfig {
-                    num_samples: black_box(200),
-                    seed: Some(42),
-                },
-            )
-            .unwrap();
+            let mut samples = Vec::new();
 
-            black_box(result.samples.len())
+            for _ in 0..black_box(200) {
+                let mut ctx = ForwardSamplingContext::with_seed(42);
+                let sample = hierarchical_prior_model(&mut ctx).unwrap();
+                samples.push(sample);
+            }
+
+            black_box(samples.len())
         });
     });
 
     group.finish();
 }
 
-/// Benchmark mixed-type sampling with strongly-typed operations.
-fn bench_mixed_type_sampling(c: &mut Criterion) {
-    let mut group = c.benchmark_group("mathematical_mixed_type");
-    group.measurement_time(Duration::from_secs(10));
+/// Benchmark conditional sampling patterns.
+///
+/// Tests performance of models with different observation patterns.
+fn bench_conditional_sampling(c: &mut Criterion) {
+    let mut group = c.benchmark_group("forward_conditional_sampling");
+    group.measurement_time(Duration::from_secs(15));
     group.sample_size(30);
 
-    group.bench_function("mixed_types", |b| {
-        b.iter(|| {
-            let result = forward(
-                MixedTypeModel,
-                ForwardConfig {
-                    num_samples: black_box(1000),
-                    seed: Some(42),
-                },
-            )
-            .unwrap();
+    // Test models with different numbers of observations
+    for n_observations in [1, 5, 10] {
+        group.bench_with_input(
+            BenchmarkId::new("n_observations", n_observations),
+            &n_observations,
+            |b, &n_obs| {
+                b.iter(|| {
+                    let mut samples = Vec::new();
 
-            black_box(result.samples.len())
-        });
-    });
+                    for _ in 0..black_box(500) {
+                        let mut ctx = ForwardSamplingContext::with_seed(42);
+
+                        // Model with observations
+                        let theta = ctx.sample(auto(), &beta(2.0, 2.0)).unwrap();
+
+                        // Add observations
+                        for i in 0..n_obs {
+                            ctx.observe(("obs", i), &bernoulli(theta), 1.0).unwrap();
+                        }
+
+                        let sample = conditional_sampling_model(&mut ctx).unwrap();
+                        samples.push(sample);
+                    }
+
+                    black_box(samples.len())
+                });
+            },
+        );
+    }
 
     group.finish();
 }
 
-/// Benchmark sampling throughput with mathematical framework.
+/// Benchmark high-throughput forward sampling.
+///
+/// Tests maximum sampling throughput for applications that need
+/// many samples quickly (e.g., Monte Carlo integration).
 fn bench_sampling_throughput(c: &mut Criterion) {
-    let mut group = c.benchmark_group("mathematical_throughput");
-    group.measurement_time(Duration::from_secs(15));
+    let mut group = c.benchmark_group("forward_sampling_throughput");
+    group.measurement_time(Duration::from_secs(20));
     group.sample_size(20);
 
+    // Measure samples per second for different model complexities
     let sample_counts = [1000, 5000, 10000];
 
     for &n_samples in &sample_counts {
@@ -171,17 +184,15 @@ fn bench_sampling_throughput(c: &mut Criterion) {
             &n_samples,
             |b, &n| {
                 b.iter(|| {
-                    let result = forward(
-                        PriorSamplingModel,
-                        ForwardConfig {
-                            num_samples: n,
-                            seed: Some(42),
-                        },
-                    )
-                    .unwrap();
+                    let mut total = 0.0;
 
-                    let mean = result.samples.iter().sum::<f64>() / n as f64;
-                    black_box(mean)
+                    for i in 0..n {
+                        let mut ctx = ForwardSamplingContext::with_seed(i as u64);
+                        let sample = prior_sampling_model(&mut ctx).unwrap();
+                        total += sample;
+                    }
+
+                    black_box(total / f64::from(n))
                 });
             },
         );
@@ -190,91 +201,88 @@ fn bench_sampling_throughput(c: &mut Criterion) {
     group.finish();
 }
 
-/// Benchmark different model complexities.
-fn bench_model_complexity(c: &mut Criterion) {
-    let mut group = c.benchmark_group("model_complexity");
-    group.measurement_time(Duration::from_secs(10));
+/// Benchmark importance sampling approximation.
+///
+/// Tests weighted sampling approaches that can approximate posterior
+/// distributions without MCMC.
+fn bench_importance_sampling(c: &mut Criterion) {
+    let mut group = c.benchmark_group("forward_importance_sampling");
+    group.measurement_time(Duration::from_secs(15));
+    group.sample_size(20);
 
-    // Simple constant model
-    struct ConstantModel;
-    impl Program for ConstantModel {
-        type Output = f64;
-        fn run<C: Context>(&self, _ctx: &mut C) -> Result<f64, ContextError> {
-            Ok(42.0)
-        }
-    }
+    // Simple importance sampling for beta-bernoulli model
+    group.bench_function("beta_bernoulli_importance", |b| {
+        // Observed data: 7 successes out of 10 trials
+        let successes = 7;
+        let trials = 10;
 
-    // Single sample model
-    struct SingleSampleModel;
-    impl Program for SingleSampleModel {
-        type Output = f64;
-        fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-            ctx.sample_named("x", &normal(0.0, 1.0))
-        }
-    }
+        b.iter(|| {
+            let mut rng = new_rng_seeded(42);
+            let mut weighted_samples = Vec::new();
 
-    // Ten samples model
-    struct TenSamplesModel;
-    impl Program for TenSamplesModel {
-        type Output = f64;
-        fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-            let mut sum = 0.0;
-            for i in 0..10 {
-                let name = Box::leak(format!("x_{i}").into_boxed_str());
-                sum += ctx.sample_named(name, &normal(0.0, 1.0))?;
+            // Generate importance samples
+            for _ in 0..black_box(1000) {
+                // Sample from proposal distribution (uniform)
+                let theta = rng.f64();
+
+                // Compute importance weight
+                let prior_density = beta(2.0, 2.0).log_prob(theta);
+                let likelihood = (0..trials)
+                    .map(|i| {
+                        let obs = if i < successes { 1.0 } else { 0.0 };
+                        bernoulli(theta).log_prob(obs)
+                    })
+                    .sum::<f64>();
+
+                let proposal_density = 0.0; // log(1) for uniform
+                let weight = (prior_density + likelihood - proposal_density).exp();
+
+                weighted_samples.push((theta, weight));
             }
-            Ok(sum / 10.0)
-        }
-    }
 
-    group.bench_function("constant", |b| {
-        b.iter(|| {
-            forward(
-                ConstantModel,
-                ForwardConfig {
-                    num_samples: 10000,
-                    seed: Some(42),
-                },
-            )
-            .unwrap()
-        });
-    });
-
-    group.bench_function("single_sample", |b| {
-        b.iter(|| {
-            forward(
-                SingleSampleModel,
-                ForwardConfig {
-                    num_samples: 10000,
-                    seed: Some(42),
-                },
-            )
-            .unwrap()
-        });
-    });
-
-    group.bench_function("ten_samples", |b| {
-        b.iter(|| {
-            forward(
-                TenSamplesModel,
-                ForwardConfig {
-                    num_samples: 1000,
-                    seed: Some(42),
-                },
-            )
-            .unwrap()
+            black_box(weighted_samples.len())
         });
     });
 
     group.finish();
 }
 
+/// Benchmark forward sampling scaling characteristics.
+///
+/// Tests how forward sampling performance scales with model complexity.
+fn bench_forward_sampling_scaling(c: &mut Criterion) {
+    let mut group = c.benchmark_group("forward_sampling_scaling");
+    group.measurement_time(Duration::from_secs(20));
+    group.sample_size(20);
+
+    // Test scaling with parameter count
+    for n_params in [5, 10, 25, 50] {
+        group.bench_with_input(BenchmarkId::new("param_scaling", n_params), &n_params, |b, &n| {
+            b.iter(|| {
+                let mut ctx = ForwardSamplingContext::with_seed(42);
+                let mut param_sum = 0.0;
+
+                // Sample many independent parameters
+                for i in 0..n {
+                    let param = ctx.sample(("param", i), &normal(0.0, 1.0)).unwrap();
+                    param_sum += param;
+                }
+
+                black_box(param_sum / f64::from(n))
+            });
+        });
+    }
+
+    group.finish();
+}
+
 criterion_group!(
-    mathematical_forward_benches,
+    forward_sampling_benches,
     bench_prior_sampling,
-    bench_mixed_type_sampling,
+    bench_conditional_sampling,
     bench_sampling_throughput,
-    bench_model_complexity
+    bench_importance_sampling,
+    bench_forward_sampling_scaling
 );
 
-criterion_main!(mathematical_forward_benches);
+criterion_main!(forward_sampling_benches);

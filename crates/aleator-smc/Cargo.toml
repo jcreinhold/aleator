@@ -14,9 +14,7 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-address = { workspace = true }
-aleator-distributions = { workspace = true }
-aleator-model = { workspace = true }
+aleator-core = { workspace = true }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
 thiserror = { workspace = true }
@@ -25,11 +23,14 @@ tracing = { workspace = true }
 [dev-dependencies]
 approx = { workspace = true }
 criterion = { workspace = true }
-tracing-subscriber = { workspace = true }
 
 [features]
 default = ["std"]
 std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_lazy_trace"
 
 [[bench]]
 harness = false

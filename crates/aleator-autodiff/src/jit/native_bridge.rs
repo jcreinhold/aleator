@@ -141,7 +141,7 @@ mod wrappers {
             safe_pointer_operation(inputs, outputs, count, |input_slice, output_slice| {
                 #[cfg(feature = "simd")]
                 {
-                    aleator_math::autodiff::exp_batch(input_slice, output_slice);
+                    aleator_simd::transforms::exp_batch(input_slice, output_slice);
                 }
                 #[cfg(not(feature = "simd"))]
                 {
@@ -177,7 +177,7 @@ mod wrappers {
             safe_pointer_operation(inputs, outputs, count, |input_slice, output_slice| {
                 #[cfg(feature = "simd")]
                 {
-                    aleator_math::autodiff::sigmoid_batch(input_slice, output_slice);
+                    aleator_simd::transforms::sigmoid_batch(input_slice, output_slice);
                 }
                 #[cfg(not(feature = "simd"))]
                 {

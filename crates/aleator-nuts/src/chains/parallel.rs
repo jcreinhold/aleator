@@ -23,7 +23,7 @@ use crate::{
     trajectory::{NutsSampler, NutsSamplingResults},
 };
 use aleator_diagnostics::{compute_bulk_tail_ess, compute_split_rhat};
-use aleator_math::ParameterVector;
+use aleator_linalg::ParameterVector;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
