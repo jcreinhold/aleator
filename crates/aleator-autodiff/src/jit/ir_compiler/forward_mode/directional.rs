@@ -1043,7 +1043,7 @@ fn emit_operation_forward(
         Expr::MultinomialLogPmf => {
             // Multinomial has variable number of count and probability inputs
             // inputs: [k1, k2, ..., kn, n, p1, p2, ..., pn]
-            if inputs.len() < 3 || inputs.len() % 2 == 0 {
+            if inputs.len() < 3 || inputs.len().is_multiple_of(2) {
                 (builder.ins().f64const(f64::NEG_INFINITY), builder.ins().f64const(0.0))
             } else {
                 let n_categories = (inputs.len() - 1) / 2;

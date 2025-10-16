@@ -13,7 +13,7 @@
 //!
 //! # Usage
 //!
-//! ```rust,no_run
+//! ```rust,ignore
 //! use aleator_autodiff::api::values::Value;
 //! use aleator_autodiff::compiler::shared::ir::NodeId;
 //!

@@ -79,7 +79,7 @@ impl JitFunction {
 
         // Additional safety check: verify pointer alignment
         let ptr_addr = self.ptr.as_ptr() as usize;
-        if ptr_addr % std::mem::align_of::<*const u8>() != 0 {
+        if !ptr_addr.is_multiple_of(std::mem::align_of::<*const u8>()) {
             tracing::error!(
                 ptr_addr = ptr_addr,
                 alignment = std::mem::align_of::<*const u8>(),

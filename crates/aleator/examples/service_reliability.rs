@@ -307,7 +307,7 @@ fn circuit_breaker_demo() {
             let (success, response_time) = simulate_service_request(&service, failure_rate);
             service.record(success, response_time, time);
 
-            if time % 10 == 0 {
+            if time.is_multiple_of(10) {
                 println!(
                     "  t={:3}: Success rate: {:.0}%, Circuit: {:?}",
                     time,

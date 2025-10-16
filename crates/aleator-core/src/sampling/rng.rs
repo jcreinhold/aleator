@@ -24,6 +24,7 @@
 //! - Poisson: O(1) for λ>10 (PTRS), O(λ) for small λ (optimized Knuth)
 
 #![allow(
+    clippy::approx_constant,
     clippy::excessive_precision,
     clippy::many_single_char_names,
     clippy::inline_always,

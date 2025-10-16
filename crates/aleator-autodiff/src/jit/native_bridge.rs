@@ -68,11 +68,11 @@ mod wrappers {
             debug_assert!(!out_value.is_null(), "out_value pointer must not be null");
             debug_assert!(!out_jacobian.is_null(), "out_jacobian pointer must not be null");
             debug_assert!(
-                out_value as usize % std::mem::align_of::<f64>() == 0,
+                (out_value as usize).is_multiple_of(std::mem::align_of::<f64>()),
                 "out_value must be aligned for f64"
             );
             debug_assert!(
-                out_jacobian as usize % std::mem::align_of::<f64>() == 0,
+                (out_jacobian as usize).is_multiple_of(std::mem::align_of::<f64>()),
                 "out_jacobian must be aligned for f64"
             );
 
@@ -98,11 +98,11 @@ mod wrappers {
             debug_assert!(!out_value.is_null(), "out_value pointer must not be null");
             debug_assert!(!out_jacobian.is_null(), "out_jacobian pointer must not be null");
             debug_assert!(
-                out_value as usize % std::mem::align_of::<f64>() == 0,
+                (out_value as usize).is_multiple_of(std::mem::align_of::<f64>()),
                 "out_value must be aligned for f64"
             );
             debug_assert!(
-                out_jacobian as usize % std::mem::align_of::<f64>() == 0,
+                (out_jacobian as usize).is_multiple_of(std::mem::align_of::<f64>()),
                 "out_jacobian must be aligned for f64"
             );
 

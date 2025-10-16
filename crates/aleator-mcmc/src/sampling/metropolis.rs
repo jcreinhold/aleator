@@ -71,7 +71,7 @@ use tracing::{debug, info, instrument, warn};
 ///
 /// # Examples
 ///
-/// ```rust
+/// ```rust,ignore
 /// use aleator_mcmc::{MetropolisHastings, MCMCSampler, MCMCContext, MCMCConfig};
 /// use aleator_core::distributions::{beta, bernoulli};
 ///

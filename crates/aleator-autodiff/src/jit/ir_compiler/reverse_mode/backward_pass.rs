@@ -72,42 +72,45 @@ pub fn emit_backward_pass(
             // Therefore, we seed each term with 1.0.
             tracing::debug!("Seeding {} log probability terms", log_pdf_terms.len());
             for (i, &term_id) in log_pdf_terms.iter().enumerate() {
-                let node_description = graph.get_node(term_id).map_or("MISSING".to_string(), |node| {
-                    let debug_name = graph.format_node_debug(term_id);
-                    match node {
-                        Expr::Parameter { index, constraint } => {
-                            format!("{debug_name} Parameter(index={index}, constraint={constraint:?})")
-                        }
-                        Expr::Constant(val) => {
-                            format!("{debug_name} Constant({val})")
-                        }
-                        Expr::RandomVariable {
-                            distribution,
-                            parameters,
-                            ..
-                        } => {
-                            let input_names: Vec<String> =
-                                parameters.iter().map(|&id| graph.format_node_debug(id)).collect();
-                            format!(
-                                "{} RandomVariable({:?}, params=[{}])",
-                                debug_name,
+                let node_description = graph.get_node(term_id).map_or_else(
+                    || "MISSING".to_string(),
+                    |node| {
+                        let debug_name = graph.format_node_debug(term_id);
+                        match node {
+                            Expr::Parameter { index, constraint } => {
+                                format!("{debug_name} Parameter(index={index}, constraint={constraint:?})")
+                            }
+                            Expr::Constant(val) => {
+                                format!("{debug_name} Constant({val})")
+                            }
+                            Expr::RandomVariable {
                                 distribution,
-                                input_names.join(", ")
-                            )
+                                parameters,
+                                ..
+                            } => {
+                                let input_names: Vec<String> =
+                                    parameters.iter().map(|&id| graph.format_node_debug(id)).collect();
+                                format!(
+                                    "{} RandomVariable({:?}, params=[{}])",
+                                    debug_name,
+                                    distribution,
+                                    input_names.join(", ")
+                                )
+                            }
+                            expr => {
+                                let inputs = graph.get_inputs(term_id);
+                                let input_names: Vec<String> =
+                                    inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
+                                format!(
+                                    "{} Operation({:?}, inputs=[{}])",
+                                    debug_name,
+                                    expr,
+                                    input_names.join(", ")
+                                )
+                            }
                         }
-                        expr => {
-                            let inputs = graph.get_inputs(term_id);
-                            let input_names: Vec<String> =
-                                inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
-                            format!(
-                                "{} Operation({:?}, inputs=[{}])",
-                                debug_name,
-                                expr,
-                                input_names.join(", ")
-                            )
-                        }
-                    }
-                });
+                    },
+                );
                 tracing::debug!("Seeding term {}: {}", i, node_description);
                 node_grads.insert(term_id, builder.ins().f64const(1.0));
             }

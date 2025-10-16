@@ -88,7 +88,7 @@ pub mod alignment {
     #[allow(clippy::arithmetic_side_effects)] // Modulo for alignment check is safe
     pub fn is_aligned<T>(slice: &[T], align: usize) -> bool {
         let ptr = slice.as_ptr() as usize;
-        ptr % align == 0
+        ptr.is_multiple_of(align)
     }
 
     /// Check if a slice is 16-byte aligned (SSE/NEON).

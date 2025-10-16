@@ -528,7 +528,7 @@ fn test_smc_uncertainty_propagation() {
         };
 
         // Only observe every 3rd time step
-        if t % 3 == 0 {
+        if t.is_multiple_of(3) {
             ctx.observe(("y", t), &normal(state, 0.1), *observation)?;
         }
 

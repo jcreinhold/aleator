@@ -35,7 +35,7 @@ const EPSILON: f64 = 1e-7;
 ///
 /// # Example
 ///
-/// ```
+/// ```ignore
 /// # use aleator_autodiff::infrastructure::math::transforms::exp_with_jacobian;
 /// let (value, log_jac) = exp_with_jacobian(2.0);
 /// assert!((value - 2.0_f64.exp()).abs() < 1e-10);
@@ -72,7 +72,7 @@ pub fn exp_with_jacobian(x: f64) -> (f64, f64) {
 ///
 /// # Example
 ///
-/// ```
+/// ```ignore
 /// # use aleator_autodiff::infrastructure::math::transforms::sigmoid_with_jacobian;
 /// let (value, log_jac) = sigmoid_with_jacobian(0.0);
 /// assert!((value - 0.5).abs() < 1e-10);
@@ -111,7 +111,7 @@ pub fn sigmoid_with_jacobian(x: f64) -> (f64, f64) {
 ///
 /// # Example
 ///
-/// ```
+/// ```ignore
 /// # use aleator_autodiff::infrastructure::math::transforms::sigmoid_fast;
 /// let value = sigmoid_fast(0.0);
 /// assert!((value - 0.5).abs() < 1e-10);

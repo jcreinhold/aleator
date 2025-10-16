@@ -254,7 +254,7 @@ impl SamplingMonitor {
         // Compute median depth
         let mut sorted_depths = depths.clone();
         sorted_depths.sort_unstable();
-        let median_depth = if sorted_depths.len() % 2 == 0 {
+        let median_depth = if sorted_depths.len().is_multiple_of(2) {
             let mid = sorted_depths.len() / 2;
             if let (Some(&a), Some(&b)) = (sorted_depths.get(mid.saturating_sub(1)), sorted_depths.get(mid)) {
                 (a.saturating_add(b)) as f64 / 2.0

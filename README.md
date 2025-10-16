@@ -1,6 +1,6 @@
 # Aleator
 
-A probabilistic programming library for Rust. Direct operations on f64 values, no tensor backends, just fast statistical computing.
+A probabilistic programming library for Rust.
 
 ## What It Does
 
@@ -11,6 +11,10 @@ Aleator helps you work with probability distributions and statistical inference.
 - Run Markov Chain Monte Carlo (MCMC) inference
 - Perform Sequential Monte Carlo (SMC) for dynamic models
 - Build Bayesian models with clean Rust code
+
+## ⚠️ Warning ⚠️
+
+Aleator is still in early development and may contain bugs or limitations. I'm undecided whether I'll support it; I'm working on a more general PPL which would subsume this. Use with caution.
 
 ## Quick Start
 
@@ -282,11 +286,3 @@ cd crates/aleator-py
 uv run maturin develop  # Build and install locally
 uv run pytest          # Run Python tests
 ```
-
-## License
-
-Licensed under either Apache 2.0 or MIT at your option.
-
-## Contributing
-
-Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.

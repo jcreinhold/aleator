@@ -34,7 +34,7 @@ where
         });
     }
 
-    if input.len() % CHUNK_SIZE != 0 {
+    if !input.len().is_multiple_of(CHUNK_SIZE) {
         return Err(SafetyError::InvalidChunkSize {
             array_len: input.len(),
             chunk_size: CHUNK_SIZE,
@@ -176,7 +176,7 @@ pub fn verify_simd_alignment(ptr: *const f64, required_alignment: usize) -> Resu
         return Err(SafetyError::NullPointer);
     }
 
-    if ptr as usize % required_alignment != 0 {
+    if !(ptr as usize).is_multiple_of(required_alignment) {
         return Err(SafetyError::InvalidAlignment {
             ptr: ptr as usize,
             required_alignment,

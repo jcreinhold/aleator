@@ -79,7 +79,7 @@ impl PySMCResult {
             let sum_exp: f64 = log_weights.iter().map(|&w| (w - max_log_weight).exp()).sum();
             log_weights
                 .iter()
-                .map(|&w| ((w - max_log_weight).exp() / sum_exp))
+                .map(|&w| (w - max_log_weight).exp() / sum_exp)
                 .collect()
         };
 

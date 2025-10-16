@@ -234,7 +234,7 @@ where
         // Store samples after warmup
         let post_warmup = i.saturating_sub(actual_warmup);
         #[allow(clippy::arithmetic_side_effects)] // Safe: modulo cannot overflow
-        let should_store = i >= actual_warmup && post_warmup % config.thin == 0;
+        let should_store = i >= actual_warmup && post_warmup.is_multiple_of(config.thin);
         if should_store {
             // Store output
             let output_address = parameter_addresses
@@ -258,7 +258,7 @@ where
         }
 
         // Progress
-        if i > 0 && i % 100 == 0 {
+        if i > 0 && i.is_multiple_of(100) {
             let acceptance_rate = accepts as f64 / i as f64;
             debug!(
                 "Chain {} iteration {}: acceptance rate {:.1}%, step size {:.6}",

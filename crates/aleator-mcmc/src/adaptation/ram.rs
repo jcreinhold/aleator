@@ -185,7 +185,7 @@ impl RobustAdaptiveMetropolis {
         }
 
         // Periodic diagnostics for monitoring adaptation behavior
-        if self.iteration % 100 == 0 {
+        if self.iteration.is_multiple_of(100) {
             // Compute covariance trace for monitoring matrix scale
             // Since RAM updates the Cholesky factor directly, compute trace from Cholesky factor
             let covariance_trace = match &self.cholesky_factor {
