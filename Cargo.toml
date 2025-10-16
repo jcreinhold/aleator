@@ -144,7 +144,7 @@ criterion = { version = "0.7", features = ["html_reports"] }
 doc-comment = "0.3"
 proptest = "1.7"
 tracy = "0.11"
-tracy-client = "0.17"
+tracy-client = "0.18"
 
 # Profiling profile - maximum performance with debug symbols for analysis
 [profile.profiling]
