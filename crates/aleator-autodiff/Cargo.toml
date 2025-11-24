@@ -18,7 +18,7 @@ aleator-core = { workspace = true }
 aleator-simd = { workspace = true, optional = true }
 
 # Heavy Cranelift dependencies (isolated to this crate for compilation performance)
-cranelift = { version = "0.123" }
+cranelift = { version = "0.126" }
 cranelift-codegen = { version = "0.123" }
 cranelift-frontend = { version = "0.123" }
 cranelift-jit = { version = "0.123" }
